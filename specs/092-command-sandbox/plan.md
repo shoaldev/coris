@@ -69,13 +69,13 @@ specs/092-command-sandbox/
 
 ```text
 crates/coris_agent/src/
-├── sandbox.rs                             # NEW: Wish, Sandbox, missing, excluded, git_places
+├── sandbox.rs                             # NEW: Wish, Sandbox, missing, the user's own settings
 ├── permissions.rs                         # the two settings, Reach, two steps in decide
 ├── acp.rs, acp/v1.rs                      # options for Claude Code, reading requests and results
 ├── process.rs                             # the profile in CODEX_CONFIG
-├── mcp.rs, mcp/session.rs                 # the wish of a session, sandbox_enabled of init
-├── driver.rs                              # the state, the mode of Codex, cancelling
-└── conversation.rs                        # reach and hosts, outside, stopped
+├── mcp.rs                                # the wish of a session
+├── driver.rs                              # what a request means, the mode of Codex
+└── conversation.rs                        # reach and hosts of a request
 crates/coris_agent/tests/sandbox_real.rs   # NEW: the trials of research.md
 crates/coris_ui/src/
 ├── agent_sessions.rs, agent_sessions/review.rs   # open again, off for a session, waiting
@@ -133,7 +133,8 @@ Nothing is released before steps 3 and 4 are both done (spec, Assumptions).
    request does not name the command; the card shows it when only one runs.
 2. **US2.2, Edge Cases**: with the network at Ask, Claude Code's `bypassPermissions` lets addresses through. The session
    says so.
-3. **US1.5**: Codex can commit in a worktree. In the folder itself a commit asks to run outside.
+3. **US1.5, FR-002**: a commit by Codex asks to run outside, also in a worktree. Found while building: git's places in
+   the main checkout, once open, let a command point the worktree at other hooks (R4).
 4. **US1.6**: a second, weaker mark where only the system's error text points to the sandbox.
 5. **US3.1, US3.3**: a reason only where the agent gives one. Without a sandbox Codex does not ask at all.
 6. **FR-008**: Codex's own rules cannot be turned off; the session names them.

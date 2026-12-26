@@ -9,6 +9,7 @@ Each entry: the decision, why, and what else was weighed. What only a run on Lin
 |---|---|
 | Write outside the folder, from a script, through a link | "Operation not permitted" |
 | Read `~/.ssh`; write `.git/hooks` or `.git/config`, also the main checkout's from a worktree | refused |
+| Write `commondir` or `config.worktree` of the worktree in `.git/worktrees/<name>` | refused |
 | Commit in a worktree; write in an added folder; `cargo build --offline` | works |
 | `dangerouslyDisableSandbox` in a command, the agent's mode `auto` | **ran outside, Coris was not asked** |
 | The same with the ask rule of R3, in `auto` and in `bypassPermissions` | a request, `rawInput.dangerouslyDisableSandbox: true` |
@@ -21,13 +22,13 @@ Each entry: the decision, why, and what else was weighed. What only a run on Lin
 | `excludedCommands` in the user's or the project's settings | runs outside, with no sign in request or result |
 | `allowUnsandboxedCommands: false` | nothing leaves; what the project loosens is ignored |
 | A server on 127.0.0.1 and `curl` to it | only with `network.allowLocalBinding` |
-| `sandbox_enabled` in the `init` message | `true` with the options, `false` without |
+| `sandbox_enabled` in the `init` message | `true` with the options, `false` without; reaches Coris over ACP v1 only |
 
 | Codex, mode `workspace-write`, with the configuration of R4 | Result |
 |---|---|
 | Write outside, from a script, through a link | refused |
 | Read a folder set to `deny` | refused; without the setting `~/.ssh` can be read |
-| Commit in a worktree, git's places passed as added folders | works; `.git/config` and `.git/hooks` stay closed |
+| Commit in a worktree, git's places passed as added folders | works; `.git/config` and `.git/hooks` stay closed, `commondir` does not (R4) |
 | Commit in the folder itself | refused: `.git` is read only, and added folders do not change that |
 | A new address | refused, "was blocked: domain is not on the allowlist" |
 | `domains: {"*": "allow"}` | every address goes through |
@@ -62,7 +63,8 @@ session.
 - **Leaving**: ask rules for `dangerouslyDisableSandbox` on `Bash` and `Monitor`. They hold in every mode of the agent.
 - **Addresses in a command** (`allowed_domains`): an ask rule does not match a list, so a `PreToolUse` hook turns such a
   command into a request.
-- Both are passed with the switch off too, since the user's own settings may turn the sandbox on.
+- Both are passed too when only the user's own settings turn the sandbox on (`sandbox.enabled` in their `settings.json`).
+  Coris then adds `failIfUnavailable` and nothing about the network. With no sandbox wanted, nothing is passed.
 - **"Use the network"**, after Coris's mode is applied: Allow is `allowedDomains: ["*"]`, Deny is `strictAllowlist`, Ask
   is neither.
 - **Local servers**: `allowLocalBinding: true`, for the browser check (`088`). Commands then also reach what listens on
@@ -82,19 +84,22 @@ off. `autoAllowBashIfSandboxed`: Coris would not see the command, and its Deny r
 
 **Decision.** The session works in the mode `workspace-write`, where every command request means "outside the sandbox".
 `CODEX_CONFIG`, which Coris passes already, gets a permission profile: folders with credentials denied, local servers
-allowed, and the network open only when "Use the network" is Allow. For a worktree, git's places in the main checkout
-(`objects`, `refs`, `logs`, `worktrees/<name>`) go along as added folders on the wire; Coris does not show them.
+allowed, and the network open only when "Use the network" is Allow.
 
 **Limits**, which the session and the page name:
 
 - No question per address. The network is closed, and the agent asks to run the command outside. US2.3 covers it.
-- A commit in the folder itself asks to run outside.
+- A commit asks to run outside, in the folder and in a worktree.
 - The network is set for the whole process, so for all its sessions: it is open only when every folder with a Codex
   session allows it. A change starts the process again, as a change of trust does (`091` R8).
 - Rules the user gave Codex ("don't ask again for …", `~/.codex/rules`) run commands outside without asking. There is
   no setting to turn them off. Coris does not offer that answer while the sandbox is on, and says when such rules exist.
 
-**Weighed.** A program of Coris's own in `CODEX_PATH` that adds profiles as arguments. It worked, and commits in the
+**Weighed.** Git's places in the main checkout (`objects`, `refs`, `logs`, `worktrees/<name>`) as added folders, so that
+a commit in a worktree works. But `worktrees/<name>/commondir` says where git finds hooks and configuration. A command
+that can write it chooses what runs, outside the sandbox, the next time the user or Coris calls git there.
+
+A program of Coris's own in `CODEX_PATH` that adds profiles as arguments. It worked, and commits in the
 folder too, but it puts a script between the adapter and Codex, and gave no question per address either.
 
 ## R5. What each request means
@@ -104,7 +109,7 @@ folder too, but it puts a script between the adapter and Codex, and gave no ques
 | Claude Code, `SandboxNetworkAccess` | An address. "Allow for This Session" and "Deny": the agent keeps a yes for the session, so "once" would be untrue |
 | Claude Code, `allowed_domains` | A command in the sandbox with addresses, for this command |
 | Claude Code, `dangerouslyDisableSandbox: true` | Leaves |
-| Claude Code, any other command | In the sandbox, when `init` said so and R3's exceptions do not apply |
+| Claude Code, any other command | In the sandbox, when the session was opened with it and R3's exceptions do not apply |
 | Codex with the sandbox on, any command | Leaves; also one that a rule of the user's set to "prompt", which is the safe reading |
 
 Only "once" and "deny" are offered for one that leaves, whatever the agent sends.
@@ -123,9 +128,9 @@ one wins. In step 6 the other actions of the call (push, outside the workspace) 
 
 ## R7. What a session shows
 
-**Decision.** For Claude Code the `init` message says whether the sandbox is on; Coris reads that message already
-(`052`). For Codex it follows from the mode. When `init` says no though Coris asked for it, the turn is cancelled and
-the session reads as "cannot start".
+**Decision.** For Claude Code it is what the session was opened with: `failIfUnavailable` makes the agent end with an
+error where it cannot keep to it. The `init` message would say so too, but the adapter hands it on over ACP v1 only, and
+Coris speaks v2 with it. For Codex it follows from the mode.
 
 **Modes.** Picking `agent` or `agent-full-access` in Codex asks first. A session that would open in one of them opens in
 `workspace-write`. Claude Code's `bypassPermissions` keeps the sandbox and the question about leaving, but lets every

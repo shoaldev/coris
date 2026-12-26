@@ -63,7 +63,7 @@ The developer turns on "Sandbox" and lets Claude Code run the project's scripts.
 2. **Given** the sandbox is on, **When** a command writes outside the session's folders and the temporary folder, also through a script it starts, **Then** the write fails, whatever mode, rule or earlier answer allowed the command.
 3. **Given** a session, **When** the sandbox is on for it, **Then** the session shows it beside the mode, and a click says what commands can write and reach, and what is not covered: the agent's own tools, hooks and MCP servers.
 4. **Given** an agent without a sandbox, **When** its session shows, **Then** it reads "No sandbox for this agent", and the rest works as today.
-5. **Given** a session in a worktree, **When** the agent commits there, **Then** it works, though git keeps its data in the main folder; the hooks and the configuration of that repository cannot be changed by it. In the folder itself Codex keeps git's data closed; a commit there asks to run outside.
+5. **Given** a session in a worktree, **When** Claude Code commits there, **Then** it works, though git keeps its data in the main folder; the hooks and the configuration of that repository cannot be changed by it. Codex keeps git's data closed; a commit asks to run outside, in a worktree and in the folder itself.
 6. **Given** a command that failed because of the sandbox, as far as the agent says so, **When** it shows in the chat, **Then** it is marked "Stopped by the sandbox", or "Probably stopped by the sandbox" where only the system's error text points to it.
 
 ---
@@ -151,7 +151,7 @@ The agent wants to run `docker compose up`, which cannot work in the sandbox. Co
 **The limit**
 
 - **FR-001**: With the sandbox on, commands of Claude Code and Codex MUST run in the agent's own sandbox, told by Coris when the session or the agent starts. Coris MUST NOT write into the project or the user's settings of the agent for it.
-- **FR-002**: A command in it MUST be able to write only in the session's folders, what git needs for a worktree, and a temporary folder.
+- **FR-002**: A command in it MUST be able to write only in the session's folders, what the agent's sandbox opens of git's data for a commit, and a temporary folder.
 - **FR-003**: Credentials of the user in known places (SSH, cloud tools) MUST stay unreadable to commands where the agent's sandbox can do so. Where it cannot, the page MUST say so.
 - **FR-004**: If the sandbox cannot start, no command MUST run in its place without it.
 - **FR-005**: The switch MUST be a setting under `permissions`. A workspace's or folder's layer can turn it on, never off, also in a trusted folder; this is an exception to `015` FR-014 and MUST be written there.
@@ -168,7 +168,7 @@ The agent wants to run `docker compose up`, which cannot work in the sandbox. Co
 
 - **FR-011**: What is asked and allowed MUST be decided in `coris_agent`; the agents' own options and protocol types MUST NOT leave it (constitution I, V).
 - **FR-012**: Unit tests MUST prove the order of FR-008 and FR-009 in every mode, that a folder cannot turn the switch off, and that an agent without a sandbox is never shown with one.
-- **FR-013**: Tests with the real agents, run by hand on macOS and Linux, MUST prove for each: a write outside fails, also from a script and through a link; an address that was not allowed is not reached; a commit in a worktree works; nothing runs when the sandbox cannot start.
+- **FR-013**: Tests with the real agents, run by hand on macOS and Linux, MUST prove for each: a write outside fails, also from a script and through a link; an address that was not allowed is not reached; a commit in a worktree works with Claude Code and leaves git's hooks and configuration closed; nothing runs when the sandbox cannot start.
 - **FR-014**: Window tests MUST cover the section in Settings, both requests, turning it off for a session, and the message of User Story 5.
 - **FR-015**: Everything MUST work by keyboard and give names to screen readers.
 - **FR-016**: The same change MUST update `015` (settings, order of decisions, FR-014), `docs/ARCHITECTURE.md`, and the site's page on permissions with what the sandbox does not cover.
@@ -192,7 +192,7 @@ The agent wants to run `docker compose up`, which cannot work in the sandbox. Co
 
 ## Assumptions
 
-- *Tried* on 2026-12-26 on macOS with both agents through their adapters, Claude Code 0.119.2 and Codex 2.14.1; the results are in `research.md`. Both held for writes outside, also from a script and through a link, and for commits in a worktree.
+- *Tried* on 2026-12-26 on macOS with both agents through their adapters, Claude Code 0.119.2 and Codex 2.14.1; the results are in `research.md`. Both held for writes outside, also from a script and through a link. Claude Code commits in a worktree without opening git's hooks or configuration; Codex could only with an opening that gives a command a way to them, so it asks.
 - In the mode each starts in, both let commands out without asking Coris: Claude Code in its auto mode, Codex in "Auto review". Two rules close the first; Codex works in another of its modes.
 - Claude Code asks for an address by its name. Codex gave no such question in any setting tried.
 - Not tried: Linux, and an agent whose sandbox cannot start. By the documentation Claude Code needs `bubblewrap` and `socat` there. It is the first step of the work.

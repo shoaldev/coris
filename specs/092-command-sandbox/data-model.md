@@ -14,13 +14,14 @@ A value that does not read: `sandbox` counts as `true`, `sandboxed_commands` as 
 
 ## Wish
 
-What Coris wants for a session when it opens: `Wish { on, network, locked }`.
+What Coris wants for a session when it opens: `Wish { wanted, network, locked, excluded }`.
 
 | Field | From |
 |---|---|
-| `on` | The setting, unless off for this session or missing |
+| `wanted` | `On`: the setting. `Own`: only the user's settings of Claude Code turn it on. `Off`: off for this session. `No` |
 | `network` | "Use the network" after the mode: Allow, Ask, Deny |
 | `locked` | The folder brings sandbox keys that loosen (`091`); Claude Code only |
+| `excluded` | The commands the user's settings of Claude Code leave out |
 
 A session whose wish differs from the one it was opened with is opened again before its next message.
 
@@ -30,15 +31,16 @@ A session whose wish differs from the one it was opened with is opened again bef
 
 | State | When |
 |---|---|
-| `On { notes }` | Claude Code: `init` said so, or no message was sent yet. Codex: the switch is on, mode `workspace-write` or `read-only` |
+| `On` | Claude Code: opened with it. Codex: the switch is on, mode `workspace-write` or `read-only` |
 | `Own` | Codex in a sandboxed mode of its own: the switch is off, or the user picked "Auto review" |
 | `Off` | Off for this session, or a mode without a sandbox |
-| `Missing { what }` | It cannot start: a program that is not there, not permitted, or the agent's own words |
-| `None` | The agent has none, is too old, or this system has none |
+| `Missing(what)` | It cannot start: a program that is not there or not permitted |
+| `Absent` | The agent has none, is too old, or this system has none |
 | `NotAsked` | The switch is off, and the agent does not use its own: nothing is shown |
 
-`notes`: what does not hold as one would think: excluded commands, addresses not asked in this mode, commands that
-cannot leave here, commits that ask, rules of Codex, the network for the whole process.
+The popover also notes what does not hold as one would think: excluded commands, addresses not asked in this mode,
+commands that cannot leave here, commits that ask, rules of Codex, the network for the whole process. They follow from
+the wish and the mode and are not stored.
 
 ```text
 NotAsked ──switch on──▶ On ──"Turn Off for This Session"──▶ Off ──"Turn On" / restart──▶ On
@@ -67,5 +69,5 @@ While `Missing`, no message goes to the agent; it waits in the session as in `09
 
 ## Tool call
 
-`ToolCall.outside: bool`, the command ran outside after a yes, and `ToolCall.stopped: Option<Stopped>` with
-`Stopped { sure, host }` (R10). Both `#[serde(default)]`.
+Nothing is added. That a command ran outside follows from its request, `reach` being `Leaves` and the answer a yes.
+`Stopped { sure, host }` (R10) is read from the output when the line is drawn.

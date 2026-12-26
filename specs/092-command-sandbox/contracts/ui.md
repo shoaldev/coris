@@ -25,7 +25,7 @@ sandbox on, not off". While it is off, "Use the network" has the hint "commands 
 | Own | "Codex's sandbox" | "Codex can let commands out of it by itself." |
 | Off | "Sandbox off", in yellow | "Turn On" |
 | Missing | "No sandbox", in red | As the bar |
-| None | "No sandbox for this agent", dim | Why: none, too old, or this system |
+| Absent | "No sandbox for this agent", dim | Why: none, too old, or this system |
 | NotAsked | none | |
 
 Notes, one line each:
@@ -33,7 +33,7 @@ Notes, one line each:
 - "Your Claude Code settings run these outside: `docker *`."
 - "In this mode addresses are not asked about."
 - "This folder's own sandbox settings are not used. No command here can ask to run outside."
-- "Codex asks for the network as a whole, not for an address." "Commits in this folder ask to run outside."
+- "Codex asks for the network as a whole, not for an address." "Commits ask to run outside."
 - "Codex has rules of yours that run commands outside without asking."
 - "Holds from your next message on."
 

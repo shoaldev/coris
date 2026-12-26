@@ -4,15 +4,15 @@
 
 | Function | Does |
 |---|---|
-| `wish(values, off, locked) -> Wish` | Pure |
-| `state(agent, wish, mode, said, notes) -> Sandbox` | Pure; `said` is the word of `init` |
-| `missing(agent, env) -> Option<Missing>` | Linux: looks for the programs, starts `bwrap` once. Blocks: for a background thread |
-| `excluded(env) -> Vec<String>` | `sandbox.excludedCommands` of the user's Claude Code settings (`CLAUDE_CONFIG_DIR`), nothing else of the file |
+| `Wish::reach(agent, asked) -> Reach` | Pure: what a request means (R5) |
+| `state(agent, wish, mode, missing) -> Sandbox` | Pure |
+| `missing(agent, env) -> Option<String>` | Linux: looks for the programs, starts `bwrap` once. Blocks: for a background thread |
+| `own_settings(env) -> OwnSettings` | `sandbox.enabled` and `sandbox.excludedCommands` of the user's Claude Code settings (`CLAUDE_CONFIG_DIR`), nothing else of the file |
 | `codex_rules(env) -> bool` | Whether `~/.codex/rules` has one that allows |
-| `git_places(dir) -> Vec<PathBuf>` | For a linked worktree, those of R4 that exist |
+| `closed_places(env) -> Vec<PathBuf>` | Those of R9 for Codex that exist |
+| `stopped(output) -> Option<Stopped>` | Pure (R10); called when the line is drawn |
 
-`McpLaunch` gains `sandbox: Wish`, `Spawn` gains `sandbox: Option<CodexSandbox>` (the network, the closed folders). The
-driver keeps the state and sends `AgentEvent::Sandbox(session, Sandbox)`.
+`McpLaunch` gains `sandbox: Wish`, `Spawn` gains `sandbox: Option<bool>`: with a sandbox, and whether the network is open.
 
 ## `Policy::decide`
 
@@ -37,7 +37,8 @@ Order in [research R6](../research.md#r6-the-order-of-decisions). New reason: "A
 | Network Deny | `network.strictAllowlist: true` |
 | Locked | `allowUnsandboxedCommands: false` |
 | Off for this session | `sandbox: {"enabled": false}` only |
-| The switch is off | no `sandbox`; the rules and the hook stay |
+| Only the user's own settings turn it on | `enabled`, `failIfUnavailable`, the rules and the hook; no `network` |
+| No sandbox is wanted | nothing |
 
 In a restricted folder they are passed too: they come from Coris, not from the folder.
 
@@ -52,14 +53,15 @@ In a restricted folder they are passed too: they come from Coris, not from the f
 ```
 
 Network Allow adds `"domains": {"*": "allow"}`. The mode `workspace-write` is set once the session is open, before its
-first message. `additionalDirectories` holds the added folders and `git_places`.
+first message.
 
 ## `AgentSessions` (`coris_ui`)
 
 | Function | Does |
 |---|---|
-| `sandbox(id) -> &Sandbox` | For the mark |
-| `turn_off_sandbox(id)`, `turn_on_sandbox(id)` | From the next message on |
-| `try_sandbox_again(id)` | After `Missing` |
+| `sandbox(id) -> Sandbox` | For the mark |
+| `set_sandbox_off(id, off)` | From the next message on |
+| `sandbox_missing(agent) -> Option<&str>` | For the settings and the bar |
+| `check_sandboxes()` | At the start, and for "Try Again" |
 
 `Opened` (`091`) gains the wish; `told` (Codex) what its process was started with.

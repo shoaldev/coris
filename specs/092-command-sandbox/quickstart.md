@@ -22,7 +22,6 @@ cargo test --workspace
 | What each request of R5 is read as; Codex's "always" is not offered | FR-008 |
 | `state` for each row of the data model; an old adapter; an agent the user added | US5.3, FR-012 |
 | `missing` with a made-up `PATH`: neither, one, a `bwrap` that fails | US5.1 |
-| `git_places` in a worktree, a folder, outside of git; never `hooks` or `config` | US1.5 |
 | "Stopped": the block, Codex's sentence, the bare text, the bare text outside the sandbox | R10 |
 
 ## Window tests (`coris_ui`), with the fake agent
@@ -33,7 +32,6 @@ cargo test --workspace
 - Off for one session: the question, the mark, another session keeps its own; back on.
 - Codex: Auto review and Full access ask; a session set to one of them opens in `workspace-write`.
 - Missing: nothing reaches the agent, the message waits, both buttons.
-- `init` says no though Coris asked: the turn is cancelled.
 
 ## With the real agents (ignored; need Node.js and an account)
 
@@ -46,6 +44,6 @@ of an adapter.
 1. Turn it on, let Claude Code run a script that writes in the home folder. Compare with the drawing.
 2. `npm install` at Ask: allow the address, then refuse another.
 3. `docker compose up`: the request to leave; the next command is inside again.
-4. A commit in a worktree, with both agents.
+4. A commit in a worktree: Claude Code commits, Codex asks to run it outside.
 5. Linux without `bwrap`: the bar, install it, Try Again.
 6. SC-004: the fixed task in a Rust and a web project.
