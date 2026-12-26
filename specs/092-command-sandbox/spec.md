@@ -8,9 +8,9 @@
 
 **Input**: User description: "An operating system sandbox for the commands an agent runs, using Claude Code's and Codex's own sandboxes where possible"
 
-**Design reference**: none yet. The screens listed below must be drawn in `shoaldev/shoal-design`, folder `coris/`, before their part is built. The brief is `contracts/ui.md`.
+**Design reference**: `shoaldev/shoal-design` @ `3bd741b`
 
-**Screens**: to be drawn: the section "Sandbox" in `screens/SettingsPermissions.dc.html`, the request for a network address, the request to run a command outside the sandbox, the mark in the session
+**Screens**: `coris/screens/Sandbox.dc.html`, `coris/screens/SettingsPermissions.dc.html`
 
 **Depends on**: `015-settings-permissions` (actions, modes, rules), `027-agent-sessions` (requests, modes of the agent), `065-worktree-setup-run` (worktrees), `085-session-options-account` (added folders). `091-folder-contents` lists what a repository says about the sandbox.
 
@@ -62,7 +62,7 @@ The developer turns on "Sandbox" and lets Claude Code run the project's scripts.
 1. **Given** Settings › Permissions, **When** the user turns "Sandbox" on, **Then** new sessions of Claude Code and Codex run their commands in it, and open sessions from their next message on, a running turn ending first.
 2. **Given** the sandbox is on, **When** a command writes outside the session's folders and the temporary folder, also through a script it starts, **Then** the write fails, whatever mode, rule or earlier answer allowed the command.
 3. **Given** a session, **When** the sandbox is on for it, **Then** the session shows it beside the mode, and a click says what commands can write and reach, and what is not covered: the agent's own tools, hooks and MCP servers.
-4. **Given** an agent without a sandbox, **When** its session shows, **Then** it reads "No sandbox for this agent", and the rest works as today.
+4. **Given** an agent without a sandbox, **When** its session shows, **Then** it reads "No sandbox", a click says "No sandbox for this agent", and the rest works as today.
 5. **Given** a session in a worktree, **When** Claude Code commits there, **Then** it works, though git keeps its data in the main folder; the hooks and the configuration of that repository cannot be changed by it. Codex keeps git's data closed; a commit asks to run outside, in a worktree and in the folder itself.
 6. **Given** a command that failed because of the sandbox, as far as the agent says so, **When** it shows in the chat, **Then** it is marked "Stopped by the sandbox", or "Probably stopped by the sandbox" where only the system's error text points to it.
 

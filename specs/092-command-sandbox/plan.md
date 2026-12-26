@@ -4,7 +4,7 @@
 
 **Input**: Feature specification from `specs/092-command-sandbox/spec.md`
 
-**Design reference**: none yet. Steps 1 and 2 below do not need it; the screens must be drawn before step 3, from
+**Design reference**: `shoaldev/shoal-design` @ `3bd741b`, `Sandbox.dc.html` and `SettingsPermissions.dc.html`; texts in
 [contracts/ui.md](./contracts/ui.md).
 
 ## Summary

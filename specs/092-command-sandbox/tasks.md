@@ -31,7 +31,7 @@
 
 **Independent test**: with the switch on, a script writes in the folder and not in the home folder; without the needed programs no command runs and the session names what is missing.
 
-- [ ] T012 [US1] The drawn screens: record the design commit in `spec.md` "Design reference" and bring `contracts/ui.md` in line with the drawing
+- [x] T012 [US1] The drawn screens: record the design commit in `spec.md` "Design reference" and bring `contracts/ui.md` in line with the drawing
 - [ ] T013 [US1] The section in `crates/coris_ui/src/permissions_view.rs` (US1.1, US2.4, US5.2; `contracts/ui.md` "SANDBOX"). Window tests: the switch at each scope, a system without a sandbox, keyboard and names (depends on T011, T012)
 - [ ] T014 [US1] The mark and its popover in `crates/coris_ui/src/composer.rs` (US1.3, US1.4; `contracts/ui.md` "The mark"). Window tests: each state, each note (depends on T011, T012)
 - [ ] T015 [US1] The lines in `crates/coris_ui/src/chat.rs` (US1.6; `contracts/ui.md` "Lines in the chat"). Window tests: each line (depends on T006, T012)
