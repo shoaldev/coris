@@ -139,7 +139,7 @@ After a pull the project has a new hook. The developer sends the next message. C
 **Finding out**
 
 - **FR-001**: Coris MUST read what a folder brings as data. Nothing of the folder MUST run for it, and no agent MUST start for it (constitution III).
-- **FR-002**: It MUST know, for Claude Code and Codex as far as they document it: hooks, also those in skills and subagents; MCP servers; programs the settings start, such as a status line or a helper for keys; plugins and where they come from; commands that skills run when they load; rules, modes, folders and sandbox options that let the agent do more; and environment variables set for the agent.
+- **FR-002**: It MUST know, for Claude Code and Codex as far as they document it: hooks, also those in skills and subagents; MCP servers; programs the settings start, such as a status line or a helper for keys; plugins and where they come from; commands that skills run when they load; rules, modes, folders and sandbox options that let the agent do more (while Coris runs the sandbox, a folder's sandbox options do not count, also once allowed: `092`); and environment variables set for the agent.
 - **FR-003**: It MUST also list the parts of the folder's `.coris/settings.json` that let an agent do more.
 - **FR-004**: The question and the page MUST say what the list cannot know: what a listed script starts, and what an agent other than Claude Code and Codex reads.
 - **FR-005**: Coris MUST NOT read files outside the folder for the list, except parents as in the edge cases, and MUST NOT connect to a listed address.

@@ -68,13 +68,55 @@ permission card adds a rule for that folder.
 - Command substitution and subshells never match an Allow rule.
 - A Deny match on any command denies the whole line.
 
+## The sandbox
+
+Rules and modes look at what a command says. The sandbox limits what it can do, and what the scripts it starts can
+do. Turn on **Sandbox** under **Settings → Permissions**; it is off at first. It works with Claude Code and Codex on
+macOS and Linux, and uses the sandbox each agent brings. A session says **Sandbox** next to the mode in the message
+box. Click it to see what holds there.
+
+A command in the sandbox can:
+
+- write only in the session's folders and a temporary folder.
+- reach only the addresses you allow, and other programs on this computer.
+- read most of your files, but not the usual places for SSH and cloud keys.
+
+Coris then asks for two more things:
+
+- **Connect to an address?** Claude Code asks for each new one, and your yes holds for the session. There is no
+  question with **Use the network** at Allow or Deny, nor in mode Auto. Codex cannot ask for one address; it asks to
+  run the command outside.
+- **Run outside the sandbox?** Some commands cannot work in it, such as `docker` or, with Codex, a commit. Coris always
+  asks, in Auto and with an Allow rule too, unless a Deny rule refuses the command. Your yes is for this one time.
+
+To be asked less often, set **Commands in the sandbox** to Allow. A command that runs inside then does not ask. Deny
+rules and **Push to a remote** still count.
+
+<Callout type="warn" title="What the sandbox does not cover">
+  Only commands run in it. Files the agent opens with its own tools, hooks and MCP servers do not. Commands can still
+  read most of your files and the environment variables, so think before you allow an address you do not know.
+</Callout>
+
+To turn it off for one session, click **Sandbox** and choose **Turn Off for This Session…**. It stays off until you
+turn it on again or restart Coris. Codex then runs every command without asking. Codex's **Auto review** and **Full
+access** modes let commands out of the sandbox by themselves, so Coris asks before you switch to one.
+
+On Linux the sandbox needs `bubblewrap` and `socat`. If it cannot start, the session says what is missing, and your
+message waits. No command runs without the sandbox in the meantime.
+
+Some of your own settings let commands out without a question: `excludedCommands` in your Claude Code settings, and
+rules in `~/.codex/rules`. The session says so when you click **Sandbox**. Builds that write to a cache in your home
+folder, such as `~/.cargo` or `~/.npm`, fail or ask to run outside.
+
 ## The order
 
 1. Deny rules, and actions set to Deny
 2. Limits of a restricted folder
-3. Allow rules
-4. The mode and the action's setting
-5. Otherwise, Coris asks you
+3. A command that is to run outside the sandbox: Coris asks you
+4. Allow rules
+5. **Commands in the sandbox**, for a command that runs in it
+6. The mode and the action's setting
+7. Otherwise, Coris asks you
 
 So Deny wins over Allow, even in Auto.
 
@@ -127,6 +169,8 @@ Some things the list cannot know:
     "mode": "ask",
     "run_command": "ask",
     "git_push": "deny",
+    "sandbox": true,
+    "sandboxed_commands": "as_run_command",
     "rules": [
       { "kind": "allow", "pattern": "cargo test *" },
       { "kind": "deny", "pattern": "rm -rf *" }
@@ -136,4 +180,5 @@ Some things the list cannot know:
 ```
 
 A workspace file, and a folder you have not trusted, can only make these stricter. Looser values from
-them are ignored.
+them are ignored. The sandbox goes one way for every folder: a workspace or folder file can turn it on, but not off,
+even in a trusted folder.

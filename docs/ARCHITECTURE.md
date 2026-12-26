@@ -35,7 +35,7 @@ coris ──► coris_ui ──► (core crates, as panels are built)
 | `coris_lsp` | Language server processes, keyed by `(project root, server)`: the plan of each folder from its settings and trust, the stdio JSON-RPC client, documents synced in UTF-16, diagnostics and beside them the problems tasks reported (`076`), the rows of PROBLEMS (`problem_list`), requests (hover, definition, references, completion, symbols, rename, formatting, parameter hints), a server's quick fixes (`actions`), its changes to files in Coris's own terms (`change`), the text and places of a completion (`snippet`) and a call's signatures (`signature`, `075`), the tree of a function's callers (`calls`, `078`), the server catalogue and its packages (`defs`), finding, installing and updating them (`install` with `github`, `npm`, `node` and `go`), the shared installer (`installer`), the install offer rules (`offer`, `053`), and the fake server its tests run (`testing`, `019`). | no |
 | `coris_git` | Status, diff, stage, commit, branches, commit-graph layout, the merge editor's model (`merge`), cloning a repository (`clone`), one file's history following renames and its text at a commit (`history`, `034`), session checkpoints of the working copy (`checkpoint`, `064`), worktrees attached to an existing branch, removed with their changes, and their changed files counted, and when a branch was merged (`065`); the rows of a text changed since a commit (`changed_rows`, `068`). | no |
 | `coris_terminal` | PTY and terminal emulation; the links in the output (`links`), searching the screen and history (`find`), which terminals are shown together (`groups`) and typing a command at a shell's prompt (`071`); a screen without a program, for the output of background tasks (`Terminal::output`, `073`); a copy of a program's output for whoever reads it beside the screen (`tap`, `076`). | no |
-| `coris_agent` | Agent registry, one ACP process per agent, transcripts, permission decisions (`permissions`), the review store (and one file's edits per turn, for the Timeline), following the agent (`follow`, `030`), line comments on diffs (`comments`, `030`), saved sessions and which of their parts a save holds (`saved`, `070`), background tasks with their output and what a question names of them (`tasks`, `073`), worktree naming, when a session deserves a system notification and which worktrees the merged-worktree sweep checks, the built-in agents' install guides (`guides/*.md`), the versions of the built-in agents' adapters: installed, offered and deleted (`adapters`, `061`), the attempts of one task and what Compare shows of each (`attempts`, `066`), the line about the tests that ran after a turn (`tests_line`, `082`), the parts of a split: who may propose one, its limits, the state of each part and when its results go (`split`, `090`), commit message and pull request drafts: the prompts, the reply cleanup and the state of a draft (`drafts`, `031`), the agent's plans: which choice is the most careful, their parts, what changed between two and the comments on them (`plan`, `069`). | no |
+| `coris_agent` | Agent registry, one ACP process per agent, transcripts, permission decisions (`permissions`), what the agents are told about their sandbox and what their requests mean (`sandbox`, `092`), the review store (and one file's edits per turn, for the Timeline), following the agent (`follow`, `030`), line comments on diffs (`comments`, `030`), saved sessions and which of their parts a save holds (`saved`, `070`), background tasks with their output and what a question names of them (`tasks`, `073`), worktree naming, when a session deserves a system notification and which worktrees the merged-worktree sweep checks, the built-in agents' install guides (`guides/*.md`), the versions of the built-in agents' adapters: installed, offered and deleted (`adapters`, `061`), the attempts of one task and what Compare shows of each (`attempts`, `066`), the line about the tests that ran after a turn (`tests_line`, `082`), the parts of a split: who may propose one, its limits, the state of each part and when its results go (`split`, `090`), commit message and pull request drafts: the prompts, the reply cleanup and the state of a draft (`drafts`, `031`), the agent's plans: which choice is the most careful, their parts, what changed between two and the comments on them (`plan`, `069`). | no |
 
 ## Dependencies
 
@@ -337,10 +337,12 @@ which the Git Graph reads from the folder that holds the repository.
 `031`) is written only at a repository folder's scope, and
 `chat.draft_agent` (the agent for drafts) is user only.
 Settings › Permissions (`015`) writes `permissions` (mode, six actions, five
-between sessions (`089`, `090`), command rules) at the same scopes, but it does not merge like other keys:
+between sessions (`089`, `090`), the sandbox (`092`), command rules) at the same scopes, but it does not merge like other keys:
 `coris_settings::SettingsStore::layer_value` hands each layer's raw value to
 `coris_agent::permissions`, where rules from every layer add up, and the
 workspace layer and an untrusted folder's layer can only make values stricter.
+`permissions.sandbox` is stricter still: a workspace or a folder, also a
+trusted one, can turn it on and never off.
 
 ### Appearance
 
@@ -757,6 +759,23 @@ Built by [`specs/027-agent-sessions`](../specs/027-agent-sessions/spec.md).
   folder's idle sessions; their next message opens them again.
   "Allow always" adds Allow rules to the user's settings, pinned to the
   folder.
+- **The command sandbox (`092`).** The sandbox is the agent's own; Coris turns
+  it on, says what holds and answers its requests. `coris_agent::sandbox`
+  holds what a session is to have (`Wish`), what it shows (`Sandbox`) and what
+  a request means (`Reach`); `coris_ui` builds the wish from the settings and
+  sends it along with `McpLaunch`. Claude Code gets it as options with each
+  session, with ask rules for a command that is to run outside and a hook for
+  one that names addresses. Codex works in its mode `workspace-write`, where
+  every command request means "outside"; its folders and network stand in
+  `CODEX_CONFIG`, so a change starts its process again. Nothing is written to
+  the settings of the agent or the project. A request to leave always waits for
+  the user, before Allow rules and the mode, unless something denies it; an
+  address is decided by the network action; "Commands in the sandbox" counts
+  only for a command known to run inside. From such requests the driver takes
+  every option that lasts. Where the sandbox cannot start (Linux without
+  `bwrap` or `socat`), `AgentSessions` holds the messages back, and the agent
+  is told to fail rather than to run without. "Off for this session" is kept in
+  memory only. The agents' own file tools, hooks and MCP servers are not in it.
 - **What a folder brings (`091`).** `coris_project::brings` reads the files
   that Claude Code, Codex and Coris itself take hooks, MCP servers, programs
   and rules from, and starts nothing. It lists the keys known to be harmless;
