@@ -8,7 +8,7 @@
 
 **Input**: User description: "An operating system sandbox for the commands an agent runs, using Claude Code's and Codex's own sandboxes where possible"
 
-**Design reference**: none yet. The screens listed below must be drawn in `shoaldev/shoal-design`, folder `coris/`, before the plan.
+**Design reference**: none yet. The screens listed below must be drawn in `shoaldev/shoal-design`, folder `coris/`, before their part is built. The brief is `contracts/ui.md`.
 
 **Screens**: to be drawn: the section "Sandbox" in `screens/SettingsPermissions.dc.html`, the request for a network address, the request to run a command outside the sandbox, the mark in the session
 
@@ -38,7 +38,7 @@ In the sandbox a command can write to the session's folders and a temporary fold
 
 ### Session 2026-12-26
 
-Choices made while writing this spec; each can still be changed before the plan.
+Choices made while writing this spec; each can still be changed before the plan. What the trials for the plan changed stands in `plan.md`, "Spec adjustments", and is worked in here.
 
 - Q: Coris's own sandbox or the agents'? → A: The agents'. *Tried*: both can be turned on by Coris without a file in the project, and both held (Assumptions). Writing one again for two systems is much work for the same result.
 - Q: Is it on from the start? → A: No. Tools that need the network, another folder or a running service (package managers, Docker, `gh`) meet the sandbox, and a user who did not choose it would see broken commands. Codex keeps the sandbox its own mode has today.
@@ -63,8 +63,8 @@ The developer turns on "Sandbox" and lets Claude Code run the project's scripts.
 2. **Given** the sandbox is on, **When** a command writes outside the session's folders and the temporary folder, also through a script it starts, **Then** the write fails, whatever mode, rule or earlier answer allowed the command.
 3. **Given** a session, **When** the sandbox is on for it, **Then** the session shows it beside the mode, and a click says what commands can write and reach, and what is not covered: the agent's own tools, hooks and MCP servers.
 4. **Given** an agent without a sandbox, **When** its session shows, **Then** it reads "No sandbox for this agent", and the rest works as today.
-5. **Given** a session in a worktree, **When** the agent commits there, **Then** it works, though git keeps its data in the main folder; the hooks and the configuration of that repository cannot be changed by it.
-6. **Given** a command that failed because of the sandbox, as far as the agent says so, **When** it shows in the chat, **Then** it is marked "Stopped by the sandbox".
+5. **Given** a session in a worktree, **When** the agent commits there, **Then** it works, though git keeps its data in the main folder; the hooks and the configuration of that repository cannot be changed by it. In the folder itself Codex keeps git's data closed; a commit there asks to run outside.
+6. **Given** a command that failed because of the sandbox, as far as the agent says so, **When** it shows in the chat, **Then** it is marked "Stopped by the sandbox", or "Probably stopped by the sandbox" where only the system's error text points to it.
 
 ---
 
@@ -78,9 +78,9 @@ The agent runs `npm install`. Coris asks "Connect to registry.npmjs.org?". The d
 
 **Acceptance Scenarios**:
 
-1. **Given** the sandbox is on and "Use the network" is Ask, **When** a command reaches for an address not yet allowed, **Then** a request shows the address and the command, with "Allow once", "Allow for this session" and "Deny".
-2. **Given** "Use the network" is Deny, **When** a command reaches out, **Then** it is refused without asking; at Allow, or in mode Auto unless it is Deny, it goes through.
-3. **Given** an agent that cannot ask for an address but only for the network as a whole, **When** it asks, **Then** the request says so in these words and is not shown as one for an address.
+1. **Given** the sandbox is on and "Use the network" is Ask, **When** a command reaches for an address not yet allowed, **Then** a request shows the address, and the command where Coris can tell which one it is, with "Allow for this session" and "Deny". There is no "Allow once": Claude Code keeps a yes for the session. Where a command names its addresses beforehand, the yes is for that command.
+2. **Given** "Use the network" is Deny, **When** a command reaches out, **Then** it is refused without asking; at Allow, or in mode Auto unless it is Deny, it goes through. A mode of the agent's own that lets every address through at Ask is named by the session.
+3. **Given** an agent that cannot ask for an address but only for the network as a whole, **When** it asks, **Then** the request says so in these words and is not shown as one for an address. This is Codex: it asks to run the command outside the sandbox (User Story 3).
 4. **Given** the sandbox is off, **When** Settings show, **Then** "Use the network" says that commands can reach the network without this question, as it is today.
 
 ---
@@ -95,10 +95,10 @@ The agent wants to run `docker compose up`, which cannot work in the sandbox. Co
 
 **Acceptance Scenarios**:
 
-1. **Given** an agent that asks to run a command outside the sandbox, **When** the request shows, **Then** it says "Run outside the sandbox?" with the command and the reason the agent gives. It offers "Allow once" and "Deny", nothing that lasts.
+1. **Given** an agent that asks to run a command outside the sandbox, **When** the request shows, **Then** it says "Run outside the sandbox?" with the command and the reason, where the agent gives one. It offers "Allow once" and "Deny", nothing that lasts.
 2. **Given** mode Auto, an Allow rule or User Story 4, **When** such a request comes, **Then** the user is asked all the same. A Deny rule refuses it without asking.
-3. **Given** the session's sandbox control, **When** the user turns it off for this session, **Then** Coris asks once and says what that means; the session shows "Sandbox off" for as long as it lasts, and other sessions keep theirs.
-4. **Given** a mode of the agent's own that has no sandbox, **When** the user picks it while the sandbox is on, **Then** the same question comes first.
+3. **Given** the session's sandbox control, **When** the user turns it off for this session, **Then** Coris asks once and says what that means, for Codex also that it then asks for nothing; the session shows "Sandbox off" until the user turns it on again or Coris is started again, and other sessions keep theirs.
+4. **Given** a mode of the agent's own that has no sandbox, or one in which the agent decides by itself what leaves it (Codex's "Auto review"), **When** the user picks it while the sandbox is on, **Then** the same question comes first.
 
 ---
 
@@ -133,13 +133,14 @@ The agent wants to run `docker compose up`, which cannot work in the sandbox. Co
 - **A restricted folder**: commands are refused there anyway (`015`); nothing changes.
 - **Added folders (`085`)**: commands can write in them too, from the moment they are part of the session.
 - **A symbolic link in the folder that leads outside**: a write through it fails.
-- **Builds that write to a cache in the home folder** (`~/.cargo`, `~/.npm`): they fail or ask to run outside. Which common ones can be opened without risk is for the plan; a cache whose contents run later in other projects is not one of them.
-- **The project's settings loosen the sandbox** (commands left out of it, more folders, more addresses): in a restricted folder they are not read. In a trusted one they are listed by `091` as something that lets the agent do more, and count only once allowed. If the agent then runs a command outside the sandbox, Coris must not call it sandboxed.
-- **The user's own settings of the agent already turn its sandbox on**: Coris leaves it on, whatever its own switch says, and shows it as on.
-- **The agent's own auto mode refuses a new address without a request**, as Claude Code's does: Coris cannot answer what it is not asked. The command fails, and its line says that the agent refused the address by itself.
+- **Builds that write to a cache in the home folder** (`~/.cargo`, `~/.npm`): they fail or ask to run outside. None is opened: what they hold runs later in other projects.
+- **The project's settings loosen the sandbox** (commands left out of it, more folders, more addresses): they do not count, also in a trusted folder, where `091` lists them. The price is that no command there can ask to run outside; the session says so.
+- **The user's own settings of Claude Code leave commands out of the sandbox**: they run outside, and nothing shows which. The session names them, and "Commands in the sandbox" does not count.
+- **The user's own settings of the agent already turn its sandbox on**: Coris leaves it on, whatever its own switch says, and shows it as on. "Turn off for this session" works there too.
+- **The agent's own auto mode refuses a new address without a request**, as Claude Code's does: Coris cannot answer what it is not asked. The command fails, and its line names the address. A command that names its addresses beforehand asks in that mode too.
 - **Subagents and commands in the background**: they are in the same sandbox.
 - **`git push` in the sandbox**: it reaches for the network and may need keys that the sandbox hides. The request of User Story 3 is the way out.
-- **Ports**: a server the agent starts can listen on this computer for the browser check (`088`) and for the user; whether it needs a setting is for the plan.
+- **Ports**: a server the agent starts can listen on this computer for the browser check (`088`) and for the user; commands then also reach other services on this computer, and the page says so. Whether this holds on Linux is to be tried first.
 - **The switch is changed while a turn runs**: it holds from the next message on, and the session says so.
 - **Windows**: the agents have no sandbox there; the section says "Not available on this system".
 
@@ -159,7 +160,7 @@ The agent wants to run `docker compose up`, which cannot work in the sandbox. Co
 **Asking**
 
 - **FR-007**: A request for a network address MUST be decided by "Use the network", with the address shown whole and as plain text.
-- **FR-008**: A request to leave the sandbox MUST be told apart from others and MUST always be answered by the user, unless a Deny rule or action refuses it. If an agent leaves the sandbox without a request Coris can tell apart, Coris MUST turn that ability off.
+- **FR-008**: A request to leave the sandbox MUST be told apart from others and MUST always be answered by the user, unless a Deny rule or action refuses it. If an agent leaves the sandbox without a request Coris can tell apart, Coris MUST turn that ability off. Rules the user gave Codex themselves cannot be turned off; the session MUST say that they exist.
 - **FR-009**: "Commands in the sandbox" MUST count only for a command that Coris knows runs in it, MUST come after Deny rules, restricted folders and "Push to a remote", and MUST be at "As Run terminal commands" by default.
 - **FR-010**: "Allow for this session" for an address MUST end with the session and not reach another one.
 
@@ -191,9 +192,10 @@ The agent wants to run `docker compose up`, which cannot work in the sandbox. Co
 
 ## Assumptions
 
-- *Tried* on 2026-12-26 on macOS with Claude Code (adapter 0.119.2): given the sandbox options when the session opened, a command's write to the home folder failed with "operation not permitted"; `curl` brought a request that named the address `example.com`; in the agent's own auto mode the address was refused without a request. In the settings used, commands could not leave the sandbox. Whether a request to leave it can be told apart was not tried (FR-008).
-- *Tried* on the same day on macOS with the sandbox of Codex CLI 0.177.4, by itself and not through its adapter: a write outside the folder failed; reading was open everywhere. The network is off by default by its documentation. Its adapter sends the sandbox with each turn; how a request to leave it looks is for the plan.
-- Not tried: Linux. By the documentation Claude Code needs `bubblewrap` and `socat` there, and nothing more on macOS.
+- *Tried* on 2026-12-26 on macOS with both agents through their adapters, Claude Code 0.119.2 and Codex 2.14.1; the results are in `research.md`. Both held for writes outside, also from a script and through a link, and for commits in a worktree.
+- In the mode each starts in, both let commands out without asking Coris: Claude Code in its auto mode, Codex in "Auto review". Two rules close the first; Codex works in another of its modes.
+- Claude Code asks for an address by its name. Codex gave no such question in any setting tried.
+- Not tried: Linux, and an agent whose sandbox cannot start. By the documentation Claude Code needs `bubblewrap` and `socat` there. It is the first step of the work.
 - By the documentation, only commands run in the sandbox of Claude Code. Its tools for files, hooks and local MCP servers do not.
 - The sandboxes are the agents' work. A hole in one is theirs to close; Coris says which agent's sandbox it is.
 - User Stories 1, 2, 3 and 5 ship together; 4 can follow.
