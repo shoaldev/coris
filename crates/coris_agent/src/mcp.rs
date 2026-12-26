@@ -512,6 +512,8 @@ pub struct McpLaunch {
     /// The folder is no longer what the user allowed, and the agent cannot
     /// leave out what it brings: the session does not open.
     pub refused: bool,
+    /// What is wanted of the agent's sandbox (`092`).
+    pub sandbox: crate::sandbox::Wish,
 }
 
 /// What the folder brings now, as the driver opens sessions again by itself,

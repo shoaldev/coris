@@ -553,6 +553,8 @@ pub(crate) mod tests {
             options: vec![],
             state: PermissionState::Pending,
             reason: None,
+            reach: Default::default(),
+            hosts: Vec::new(),
         }));
         let saved = SavedSession::from_live(&info(), &c, &ReviewStore::default());
         let back = SavedSession::from_json(&saved.to_json()).unwrap();
@@ -941,6 +943,8 @@ pub(crate) mod tests {
                 .collect(),
             state: PermissionState::Pending,
             reason: None,
+            reach: Default::default(),
+            hosts: Vec::new(),
         };
         let decided = |id: u64, option: &str, kind| Update::PermissionState {
             id: RequestId(id),

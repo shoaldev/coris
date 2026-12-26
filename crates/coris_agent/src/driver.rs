@@ -35,6 +35,7 @@ use crate::process::{self, AgentChild, Pipes, Spawn, TrafficLog};
 use crate::pull_request::PrLine;
 use crate::queue::TurnOutcome;
 use crate::review::ChangeSource;
+use crate::sandbox::{self, Reach, Wanted};
 use crate::tests_line::TestsLine;
 use crate::{
     AccountState, AgentDefinition, Choice, ConfigChoice, ConfigKind, FolderChange, ListedSession,
@@ -585,12 +586,13 @@ impl AgentProcess {
             since: Mutex::new(Instant::now()),
         });
         let clock = idle.clone();
+        let id = agent.id.clone();
         let thread = std::thread::Builder::new()
             .name(format!("coris-acp-{}", agent.id))
             .spawn(move || {
                 run(
                     connect,
-                    version,
+                    (id, version),
                     command_rx,
                     events,
                     clock,
@@ -1104,7 +1106,7 @@ impl Drop for AgentProcess {
 /// The driver thread.
 fn run(
     mut connect: impl FnMut() -> Result<(Option<AgentChild>, Pipes), String>,
-    mut version: Version,
+    (agent, mut version): (String, Version),
     mut commands: UnboundedReceiver<AgentCommand>,
     events: UnboundedSender<AgentEvent>,
     idle: Arc<IdleClock>,
@@ -1130,8 +1132,10 @@ fn run(
         let (incoming_tx, incoming) = mpsc::unbounded();
         let outcome = futures::executor::block_on(acp::connect(pipes, version, incoming_tx, {
             let (child, events, idle) = (child.clone(), events.clone(), idle.clone());
+            let agent = agent.clone();
             async move |conn: Conn| {
                 let mut driver = Driver {
+                    agent,
                     conn,
                     info: AgentInfo::default(),
                     sessions: BTreeMap::new(),
@@ -1503,6 +1507,8 @@ struct PendingWrite {
 }
 
 struct Driver {
+    /// The id of the agent's definition.
+    agent: String,
     conn: Conn,
     info: AgentInfo,
     sessions: BTreeMap<SessionId, Session>,
@@ -2544,9 +2550,44 @@ impl Driver {
         }
     }
 
+    /// The mode a session just opened must have before anything else: the one
+    /// of Codex whose commands ask before they leave the sandbox, or its only
+    /// one without a sandbox (`092` R4, R7).
+    fn sandbox_mode(&self, id: &SessionId, opened: &Opened) -> Option<&'static str> {
+        let now = opened.modes.as_ref()?.current.as_deref()?;
+        let mode = match self.mcp.get(id)?.sandbox.wanted {
+            Wanted::On if sandbox::mode_lets_out(&self.agent, now) => sandbox::CODEX_ASKS,
+            Wanted::Off if !self.sessions.get(id)?.read_only => sandbox::mode_without(&self.agent)?,
+            _ => return None,
+        };
+        (mode != now).then_some(mode)
+    }
+
     fn opened(&mut self, id: SessionId, how: OpenHow, result: Result<Opened, AcpError>) {
         if result.as_ref().is_err_and(|e| e.closed) {
             // The crash handling fails the session.
+            return;
+        }
+        // It counts as open only once that mode holds.
+        let mode = result.as_ref().ok().and_then(|o| {
+            let mode = self.sandbox_mode(&id, o)?;
+            Some((mode, self.conn.set_mode(&o.session_id, mode.to_owned())))
+        });
+        if let Some((mode, set)) = mode {
+            self.pending.push(
+                set.map(move |set| Done::Opened {
+                    session: id,
+                    how,
+                    result: result.and_then(|mut opened| {
+                        set?;
+                        if let Some(modes) = &mut opened.modes {
+                            modes.current = Some(mode.to_owned());
+                        }
+                        Ok(opened)
+                    }),
+                })
+                .boxed(),
+            );
             return;
         }
         let Some(session) = self.sessions.get_mut(&id) else {
@@ -4680,13 +4721,34 @@ impl Driver {
     fn permission(
         &mut self,
         id: SessionId,
-        tool_call: ToolCallFields,
+        mut tool_call: ToolCallFields,
         (kind, plan): (PermissionKind, Option<String>),
-        options: Vec<crate::PermissionOption>,
+        mut options: Vec<crate::PermissionOption>,
         reply: Reply<Option<String>>,
         cancelled: BoxFuture<'static, ()>,
     ) {
         let tool_id = tool_call.id.clone();
+        let asked = std::mem::take(&mut tool_call.asked);
+        let kind = if asked.address {
+            PermissionKind::Fetch
+        } else {
+            kind
+        };
+        let wish = self.mcp.get(&id).map(|l| &l.sandbox);
+        let reach = match (kind, wish) {
+            (PermissionKind::Command, Some(wish)) => wish.reach(&self.agent, &asked),
+            _ => Reach::Open,
+        };
+        // A yes to leave is for this once, and an address is not kept in the
+        // agent's own settings (`092` R5).
+        if reach == Reach::Leaves || asked.address {
+            options.retain(|o| {
+                matches!(
+                    o.kind,
+                    PermissionOptionKind::AllowOnce | PermissionOptionKind::RejectOnce
+                )
+            });
+        }
         self.apply(&id, Update::ToolCallUpdate(tool_call));
         let call = self
             .sessions
@@ -4741,6 +4803,8 @@ impl Driver {
             options: options.clone(),
             state,
             reason,
+            reach,
+            hosts: asked.hosts.clone(),
         };
         // A side chat edits nothing and runs nothing (`029` R3), and a tool
         // turned off in Settings is not run (`051` FR-011): refused before
@@ -4803,6 +4867,8 @@ impl Driver {
                 kind,
                 command: call.as_ref().and_then(|c| c.command.clone()),
                 paths,
+                reach,
+                hosts: asked.hosts.clone(),
             });
             let pick = |kinds: &[PermissionOptionKind]| {
                 kinds

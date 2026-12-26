@@ -35,6 +35,7 @@ pub mod question;
 pub mod queue;
 mod registry;
 mod review;
+pub mod sandbox;
 mod saved;
 pub mod split;
 pub mod suggestion;

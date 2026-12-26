@@ -111,6 +111,16 @@ impl Contents {
         self.runs().filter(of)
     }
 
+    /// Settings of the folder let commands of `agent` do more in its sandbox,
+    /// or leave it (`092`). That they turn it on, or that commands in it do
+    /// not ask, takes nothing from the limit.
+    pub fn loosens_sandbox(&self, agent: Agent) -> bool {
+        const KEEP: [&str; 2] = ["sandbox.enabled", "sandbox.autoAllowBashIfSandboxed"];
+        let of = |e: &&Entry| e.agent == agent && e.name.starts_with("sandbox.");
+        let mut settings = self.entries.iter().filter(of);
+        settings.any(|e| !KEEP.contains(&e.name.as_str()))
+    }
+
     /// Another one: an agent that is running has read something else than
     /// what is there now.
     pub fn digest(&self, agent: Agent) -> String {

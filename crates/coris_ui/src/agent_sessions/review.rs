@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use coris_agent::mcp::{Brings, McpLaunch};
+use coris_agent::sandbox::Wish;
 use coris_agent::{OutgoingMessage, QueueKind, RunMode, SessionId};
 use coris_project::brings::{self, Agent, Answers, Contents, Verdict};
 use gpui_kit::Context;
@@ -45,13 +46,19 @@ pub(super) struct Opened {
     pub(super) with: bool,
     /// By folder.
     digests: BTreeMap<PathBuf, String>,
+    /// What it was told about the sandbox (`092`).
+    wish: Wish,
 }
 
 impl Opened {
     /// A folder that came or left does not count: the agent knows of it.
     fn differs(&self, now: &Self) -> bool {
         let changed = |(folder, digest)| now.digests.get(folder).is_some_and(|d| d != digest);
-        self.with != now.with || self.digests.iter().any(changed)
+        self.with != now.with || self.wish != now.wish || self.digests.iter().any(changed)
+    }
+
+    pub(super) fn wish(&self) -> &Wish {
+        &self.wish
     }
 }
 
@@ -80,6 +87,8 @@ struct Look {
     /// See [`McpLaunch::guarded`], and the same as whole paths.
     guarded: (Vec<String>, Vec<PathBuf>),
     brings: Option<Brings>,
+    /// The settings of a folder loosen the sandbox (`092` R3).
+    loosens: bool,
 }
 
 /// The question a session waits for.
@@ -142,6 +151,7 @@ impl AgentSessions {
             opened: Opened::default(),
             guarded: Default::default(),
             brings: None,
+            loosens: false,
         };
         if self.is_restricted(&own.folder) {
             return look;
@@ -191,6 +201,7 @@ impl AgentSessions {
                     let digest = contents.digest(agent);
                     let digests = &mut look.opened.digests;
                     digests.insert(asked.place.folder.clone(), digest);
+                    look.loosens |= contents.loosens_sandbox(agent);
                     let guarded = brings::guarded(&contents);
                     let paths = guarded.iter().map(|g| contents.root.join(g));
                     look.guarded.1.extend(paths);
@@ -228,7 +239,9 @@ impl AgentSessions {
             dir: info.workdir.dir().to_path_buf(),
         };
         folders.retain(|f| self.trusts(f));
-        Some(self.look(&info.agent_id, place, &folders))
+        let mut look = self.look(&info.agent_id, place, &folders);
+        look.wants(self.wish_of(id));
+        Some(look)
     }
 
     /// Whether what `folder` brings may count for `agent_id`, in `dir`.
@@ -252,7 +265,9 @@ impl AgentSessions {
             folder: folder.to_path_buf(),
             dir: dir.to_path_buf(),
         };
+        let missing = self.sandbox_missing(agent_id).is_some();
         self.look(agent_id, place, added).verdict == Verdict::Ask
+            || (missing && self.wish_in(agent_id, folder).is_on())
     }
 
     /// Adds to `launch` what the folders of `id` bring; the session is about
@@ -280,7 +295,9 @@ impl AgentSessions {
             dir: dir.to_path_buf(),
         };
         let mut launch = McpLaunch::default();
-        self.look(agent_id, place, &[]).tell(&mut launch);
+        let mut look = self.look(agent_id, place, &[]);
+        look.wants(self.wish_in(agent_id, folder));
+        look.tell(&mut launch);
         launch
     }
 
@@ -354,7 +371,7 @@ impl AgentSessions {
         }
         if !asks {
             self.go_on(id, cx);
-        } else if here {
+        } else if here && !self.sandbox_holds_back(id) {
             cx.emit(AgentSessionsEvent::ReviewNeeded(id.clone()));
         }
         cx.notify();
@@ -367,7 +384,7 @@ impl AgentSessions {
         let Some(look) = self.look_of(id) else {
             return false;
         };
-        let asks = look.verdict == Verdict::Ask;
+        let asks = look.verdict == Verdict::Ask || self.sandbox_holds_back(id);
         if let Some(session) = self.session_mut(id) {
             session.brought = look.brought;
             if asks {
@@ -412,7 +429,9 @@ impl AgentSessions {
         if let Some(asked) = self.session_mut(id).and_then(|s| s.asked.as_mut()) {
             asked.retry = Some(entry);
         }
-        cx.emit(AgentSessionsEvent::ReviewNeeded(id.clone()));
+        if !self.sandbox_holds_back(id) {
+            cx.emit(AgentSessionsEvent::ReviewNeeded(id.clone()));
+        }
         cx.notify();
         true
     }
@@ -438,10 +457,11 @@ impl AgentSessions {
         let Some(look) = self.look_of(id) else {
             return;
         };
+        let held = self.sandbox_holds_back(id);
         let Some(session) = self.session_mut(id) else {
             return;
         };
-        let goes_on = session.asked.is_some() && look.verdict != Verdict::Ask;
+        let goes_on = session.asked.is_some() && look.verdict != Verdict::Ask && !held;
         if session.brought != look.brought {
             session.brought = look.brought;
             cx.notify();
@@ -491,7 +511,14 @@ impl AgentSessions {
 }
 
 impl Look {
+    fn wants(&mut self, mut wish: Wish) {
+        // Of an agent that takes no account of them nothing is loosened.
+        wish.locked = self.loosens && wish.is_on();
+        self.opened.wish = wish;
+    }
+
     fn tell(&self, launch: &mut McpLaunch) {
+        launch.sandbox = self.opened.wish.clone();
         launch.restricted = !self.opened.with;
         launch.guarded = self.guarded.0.clone();
         launch.brings = self.brings.clone();

@@ -49,6 +49,9 @@ mod options_tests;
 pub(crate) mod review;
 #[cfg(test)]
 pub(crate) mod review_tests;
+pub(crate) mod sandbox;
+#[cfg(test)]
+mod sandbox_tests;
 #[cfg(test)]
 mod saving_tests;
 mod side_chat;
@@ -302,6 +305,8 @@ pub struct SessionView {
     /// What it was opened with of what its folders bring (`091`), and the
     /// files whose edits then ask.
     opened: review::Opened,
+    /// The user turned the sandbox off for it, until Coris ends (`092`).
+    sandbox_off: bool,
     guarded: Vec<PathBuf>,
     /// Added folders whose contents the user declined.
     declined: Vec<PathBuf>,
@@ -445,6 +450,7 @@ impl SessionView {
             unfolded: None,
             folders_waiting: None,
             opened: Default::default(),
+            sandbox_off: false,
             guarded: Vec::new(),
             declined: Vec::new(),
             brought: None,
@@ -897,6 +903,9 @@ pub struct AgentSessions {
     /// The folders each process was told are not trusted, as it started
     /// (`015` FR-017).
     told: HashMap<String, BTreeMap<PathBuf, bool>>,
+    /// What the process of Codex was told about its sandbox (`092`).
+    told_sandbox: Option<bool>,
+    sandboxes: sandbox::Checks,
     /// The user's answers for what each open folder brings (`091`).
     answers: BTreeMap<PathBuf, coris_project::brings::Answers>,
     /// The folders below each open one that have skills of their own.
@@ -991,6 +1000,8 @@ impl AgentSessions {
             listed: BTreeMap::new(),
             policies: BTreeMap::new(),
             told: HashMap::new(),
+            told_sandbox: None,
+            sandboxes: Default::default(),
             answers: BTreeMap::new(),
             below: BTreeMap::new(),
             added: BTreeMap::new(),
@@ -1200,6 +1211,7 @@ impl AgentSessions {
             }
             return;
         }
+        let with = with && !self.side_lacks_sandbox(id);
         if !with {
             self.close_side_of(id, cx);
         }
@@ -1227,7 +1239,8 @@ impl AgentSessions {
         // The forks of side chats and resolvers live in the process only.
         let forks = self.side.values().map(|s| &s.view);
         let mut forks = forks.chain(self.resolvers.values().map(|r| &r.view));
-        if !(self.is_outdated(id) || !self.knows_trust(id, folder, dir))
+        let knows = self.knows_trust(id, folder, dir) && self.knows_sandbox(id);
+        if (knows && !self.is_outdated(id))
             || self.sessions.iter().any(at_work)
             || forks.any(|v| v.info.agent_id == id)
             || self.drafts_on(id)
@@ -1831,6 +1844,13 @@ impl AgentSessions {
                 coris_agent::folders::name(folder),
             ));
         }
+        if self.lacks_sandbox(agent_id, folder) {
+            return Err(
+                "Codex works in another session with other sandbox settings. \
+                        Try again when that is done."
+                    .into(),
+            );
+        }
         self.ensure_process(agent_id, dir, Some(folder), cx)
     }
 
@@ -1854,6 +1874,7 @@ impl AgentSessions {
             CODEX => self.codex_trust(folder.map(|folder| (folder, cwd))),
             _ => BTreeMap::new(),
         };
+        let sandbox = self.codex_sandbox().filter(|_| agent_id == CODEX);
         let entry = self
             .registry
             .get(agent_id)
@@ -1874,6 +1895,7 @@ impl AgentSessions {
                     cwd: cwd.to_path_buf(),
                     suggestions: self.suggest,
                     trust: trust.clone(),
+                    sandbox,
                 })
             }
             #[cfg(test)]
@@ -1896,6 +1918,9 @@ impl AgentSessions {
             None => self.programs.remove(agent_id),
         };
         self.told.insert(agent_id.to_owned(), trust);
+        if agent_id == CODEX {
+            self.told_sandbox = sandbox;
+        }
         // The process this one replaces may have run an older adapter.
         crate::adapter_updates::sweep_later(cx);
         self.pump(agent_id.to_owned(), generation, events, cx);
@@ -4228,6 +4253,7 @@ impl crate::Shell {
                 agents
                     .update(cx, |agents, cx| {
                         agents.set_env(env);
+                        agents.check_sandboxes(cx);
                         cx.notify();
                     })
                     .ok();

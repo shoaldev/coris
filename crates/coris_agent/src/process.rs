@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use futures::channel::mpsc;
 use serde_json::Value;
 
+use crate::sandbox;
 use crate::{AgentDefinition, ResolvedCommand};
 
 /// What starts an agent's process.
@@ -35,6 +36,9 @@ pub struct Spawn {
     /// Whether the settings of each folder count (`015` FR-017, `091` R8).
     /// Codex learns it when it starts, the others with each session.
     pub trust: BTreeMap<PathBuf, bool>,
+    /// Codex runs commands in its sandbox as Coris wants it (`092` R4), with
+    /// the network open or closed for every session.
+    pub sandbox: Option<bool>,
 }
 
 impl Spawn {
@@ -56,10 +60,11 @@ impl Spawn {
         for (key, value) in &self.agent.env {
             set(key, value);
         }
-        if self.agent.id == "codex" && !self.trust.is_empty() {
+        if self.agent.id == sandbox::CODEX && (!self.trust.is_empty() || self.sandbox.is_some()) {
             let own = env.iter().find(|(k, _)| k == CODEX_CONFIG);
             let own = own.map(|(_, v)| v.to_string_lossy().into_owned());
-            if let Some(config) = codex_config(own.as_deref(), &self.trust) {
+            let sandbox = self.sandbox.map(|n| (n, sandbox::closed_places(&env)));
+            if let Some(config) = codex_config(own.as_deref(), &self.trust, sandbox) {
                 env.retain(|(k, _)| k != CODEX_CONFIG);
                 env.push((CODEX_CONFIG.into(), config.into()));
             }
@@ -73,17 +78,40 @@ const CODEX_CONFIG: &str = "CODEX_CONFIG";
 /// `CODEX_CONFIG` with a word on each of `folders`. Codex's adapter trusts every folder Codex has no word on, and Codex then starts
 /// the MCP servers of its `.codex/config.toml`; this wins over a word in the
 /// user's own Codex settings too. `None` when `own` does not read: the
-/// adapter then refuses to start and says so.
-fn codex_config(own: Option<&str>, folders: &BTreeMap<PathBuf, bool>) -> Option<String> {
+/// adapter then refuses to start and says so. `sandbox`: whether commands
+/// reach the network, and the places they cannot read (`092` R4).
+fn codex_config(
+    own: Option<&str>,
+    folders: &BTreeMap<PathBuf, bool>,
+    sandbox: Option<(bool, Vec<PathBuf>)>,
+) -> Option<String> {
     let mut config: Value = match own {
         Some(own) if !own.is_empty() => serde_json::from_str(own).ok()?,
         _ => serde_json::json!({}),
     };
-    let projects = config
-        .as_object_mut()?
-        .entry("projects")
-        .or_insert_with(|| serde_json::json!({}))
-        .as_object_mut()?;
+    if let Some((network, closed)) = sandbox {
+        let closed = closed.iter().map(|p| (p.to_string_lossy(), "deny".into()));
+        let closed: serde_json::Map<String, Value> =
+            closed.map(|(p, v)| (p.into_owned(), v)).collect();
+        // Without a list every address is refused.
+        let mut reach = serde_json::json!({ "enabled": true, "allow_local_binding": true });
+        if network {
+            reach["domains"] = serde_json::json!({ "*": "allow" });
+        }
+        table(&mut config, "features")?.insert("network_proxy".into(), true.into());
+        table(&mut config, "permissions")?.insert(
+            CODEX_PROFILE.into(),
+            serde_json::json!({
+                "extends": ":workspace", "filesystem": closed, "network": reach,
+            }),
+        );
+        let config = config.as_object_mut()?;
+        config.insert("default_permissions".into(), CODEX_PROFILE.into());
+    }
+    if folders.is_empty() {
+        return Some(config.to_string());
+    }
+    let projects = table(&mut config, "projects")?;
     for (folder, trusted) in folders {
         let level = if *trusted { "trusted" } else { "untrusted" };
         projects.insert(
@@ -92,6 +120,17 @@ fn codex_config(own: Option<&str>, folders: &BTreeMap<PathBuf, bool>) -> Option<
         );
     }
     Some(config.to_string())
+}
+
+/// The permissions Coris gives Codex, under a name of their own.
+const CODEX_PROFILE: &str = "coris";
+
+/// The table `name` of `config`, made when it is not there.
+fn table<'a>(config: &'a mut Value, name: &str) -> Option<&'a mut serde_json::Map<String, Value>> {
+    let table = config.as_object_mut()?.entry(name);
+    table
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
 }
 
 const TRAFFIC_LINES: usize = 2_000;
@@ -929,6 +968,7 @@ mod tests {
             cwd: PathBuf::from("/"),
             suggestions: true,
             trust: BTreeMap::new(),
+            sandbox: None,
         }
     }
 
@@ -984,6 +1024,44 @@ mod tests {
         );
         let broken = config("codex", &[(CODEX_CONFIG, "{")], &["/w"]);
         assert_eq!(broken.unwrap(), "{", "the adapter reports it");
+    }
+
+    /// `092`, contracts/core-api.md "Codex".
+    #[test]
+    fn codex_is_told_about_its_sandbox() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir(tmp.path().join(".ssh")).unwrap();
+        let config = |own: &[(&str, &str)], open: bool| {
+            let mut spawn = spawn("codex", own);
+            spawn.env.push(("HOME".into(), tmp.path().into()));
+            spawn.sandbox = Some(open);
+            let env = spawn.environment();
+            let text = env.iter().find(|(k, _)| k == CODEX_CONFIG).unwrap();
+            serde_json::from_str::<Value>(text.1.to_str().unwrap()).unwrap()
+        };
+        let ssh = tmp.path().join(".ssh").to_string_lossy().into_owned();
+        assert_eq!(
+            config(&[], false),
+            serde_json::json!({
+                "features": { "network_proxy": true },
+                "default_permissions": "coris",
+                "permissions": { "coris": {
+                    "extends": ":workspace",
+                    "filesystem": { ssh: "deny" },
+                    "network": { "enabled": true, "allow_local_binding": true },
+                } },
+            })
+        );
+        let own = r#"{"model":"m","features":{"x":true},"permissions":{"mine":{}}}"#;
+        let open = config(&[(CODEX_CONFIG, own)], true);
+        let coris = &open["permissions"]["coris"];
+        assert_eq!(
+            coris["network"]["domains"],
+            serde_json::json!({ "*": "allow" })
+        );
+        assert_eq!(open["model"], "m");
+        assert_eq!(open["features"]["x"], true);
+        assert!(open["permissions"]["mine"].is_object());
     }
 
     #[test]

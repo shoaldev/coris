@@ -1327,6 +1327,8 @@ mod tests {
                 options: vec![],
                 state: PermissionState::Pending,
                 reason: None,
+                reach: Default::default(),
+                hosts: Vec::new(),
             },
             text: "# Refunds\n\n1. test\n".into(),
         });

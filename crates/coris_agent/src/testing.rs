@@ -136,6 +136,10 @@ pub enum Step {
         /// (`069`); blank is a mode request without a plan.
         #[serde(default)]
         plan: Option<String>,
+        /// The whole input in place of the command, for what it says about
+        /// the sandbox (`092`).
+        #[serde(default)]
+        input: Option<serde_json::Value>,
         branches: Vec<(Option<PermissionOptionKind>, Vec<Step>)>,
     },
     /// An `elicitation/create` form scoped to the session and `tool_call`
@@ -462,8 +466,18 @@ impl Step {
                 ),
             ],
             plan: None,
+            input: None,
             branches: Vec::new(),
         }
+    }
+
+    /// The request with this input: a command that leaves the sandbox or
+    /// names addresses, or an address alone (`092`).
+    pub fn input(mut self, value: serde_json::Value) -> Step {
+        if let Step::AskPermission { input, .. } = &mut self {
+            *input = Some(value);
+        }
+        self
     }
 
     pub fn plan_text(id: &str, text: &str) -> Step {
@@ -487,6 +501,7 @@ impl Step {
                 .map(|(id, label, kind)| (id.to_string(), label.to_string(), *kind))
                 .collect(),
             plan: Some(plan.into()),
+            input: None,
             branches: Vec::new(),
         }
     }
@@ -1242,6 +1257,7 @@ impl Script {
                             ),
                         ],
                         plan: None,
+                        input: None,
                         branches: vec![(
                             Some(PermissionOptionKind::AllowOnce),
                             vec![Step::Write {
@@ -2412,6 +2428,7 @@ impl Fake {
                     diff,
                     options,
                     plan,
+                    input,
                     branches,
                 } => {
                     let mut fields = ToolCallUpdateFields::new()
@@ -2431,6 +2448,9 @@ impl Fake {
                         if !plan.is_empty() {
                             fields = fields.raw_input(serde_json::json!({ "plan": plan }));
                         }
+                    }
+                    if let Some(input) = input {
+                        fields = fields.raw_input(input);
                     }
                     let request = RequestPermissionRequest::new(
                         session.to_owned(),

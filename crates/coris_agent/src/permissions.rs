@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::PermissionKind;
+use crate::sandbox::Reach;
 
 /// The default mode for sessions (US1.2).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,6 +187,28 @@ pub enum RuleKind {
     Deny,
 }
 
+/// What a command may do that runs in the sandbox (`092` US4).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SandboxedCommands {
+    /// "Run terminal commands" decides, as for any other.
+    #[default]
+    AsRunCommand,
+    Allow,
+}
+
+impl SandboxedCommands {
+    pub const ALL: [SandboxedCommands; 2] =
+        [SandboxedCommands::AsRunCommand, SandboxedCommands::Allow];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            SandboxedCommands::AsRunCommand => "as_run_command",
+            SandboxedCommands::Allow => "allow",
+        }
+    }
+}
+
 /// A command rule as written in a layer. `folder` pins a user-layer rule
 /// to one folder ("Allow always", research R9).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -203,6 +226,9 @@ pub struct PermissionLayer {
     pub mode: Option<Mode>,
     pub actions: [Option<Level>; Action::COUNT],
     pub rules: Vec<Rule>,
+    /// Commands run in the agent's sandbox (`092`).
+    pub sandbox: Option<bool>,
+    pub sandboxed_commands: Option<SandboxedCommands>,
 }
 
 impl PermissionLayer {
@@ -236,6 +262,22 @@ impl PermissionLayer {
                     level => level,
                 });
             }
+        }
+        // In doubt the limit is on, and nothing more is allowed.
+        if let Some(v) = table.get("sandbox") {
+            layer.sandbox = Some(v.as_bool().unwrap_or_else(|| {
+                problems.push(format!(
+                    "permissions.sandbox: must be true or false, not {v}"
+                ));
+                true
+            }));
+        }
+        if let Some(v) = table.get("sandboxed_commands") {
+            layer.sandboxed_commands =
+                Some(serde_json::from_value(v.clone()).unwrap_or_else(|_| {
+                    problems.push(format!("permissions.sandboxed_commands: unknown value {v}"));
+                    SandboxedCommands::AsRunCommand
+                }));
         }
         match table.get("rules") {
             None => {}
@@ -285,6 +327,8 @@ pub struct PermissionValues {
     pub actions: [Level; Action::COUNT],
     pub allow: Vec<String>,
     pub deny: Vec<String>,
+    pub sandbox: bool,
+    pub sandboxed_commands: SandboxedCommands,
 }
 
 impl Default for PermissionValues {
@@ -298,6 +342,8 @@ impl Default for PermissionValues {
             actions,
             allow: Vec::new(),
             deny: Vec::new(),
+            sandbox: false,
+            sandboxed_commands: SandboxedCommands::AsRunCommand,
         }
     }
 }
@@ -331,6 +377,18 @@ impl PermissionValues {
                 };
             }
         }
+        // A folder must not take away the limit that holds against it, not
+        // even a trusted one (`092` FR-005).
+        if let Some(on) = layer.sandbox
+            && (on || source == LayerSource::User)
+        {
+            self.sandbox = on;
+        }
+        if let Some(commands) = layer.sandboxed_commands
+            && (loosen || commands == SandboxedCommands::AsRunCommand)
+        {
+            self.sandboxed_commands = commands;
+        }
         for rule in &layer.rules {
             let applies = match (&rule.folder, source) {
                 (Some(pinned), LayerSource::User) => folder == Some(pinned.as_path()),
@@ -352,6 +410,12 @@ impl PermissionValues {
 
     pub fn level(&self, action: Action) -> Level {
         self.actions[action.index()]
+    }
+
+    /// The network as the agent's sandbox is told (`092` R3): "Use the
+    /// network" once the mode is applied.
+    pub fn network(&self) -> Level {
+        effective(self.mode, Action::Network, self.level(Action::Network))
     }
 
     /// The same values with a mode that is at most as loose: a part of a
@@ -396,8 +460,7 @@ impl Default for Policy {
             values: PermissionValues {
                 mode: Mode::Ask,
                 actions: [Level::Ask; Action::COUNT],
-                allow: Vec::new(),
-                deny: Vec::new(),
+                ..PermissionValues::default()
             },
             roots: Vec::new(),
             workdir: PathBuf::new(),
@@ -416,8 +479,7 @@ impl Policy {
             values: PermissionValues {
                 mode: Mode::Ask,
                 actions: [Level::Deny; Action::COUNT],
-                allow: Vec::new(),
-                deny: Vec::new(),
+                ..PermissionValues::default()
             },
             ..Policy::default()
         }
@@ -442,6 +504,10 @@ pub struct Call {
     pub command: Option<String>,
     /// Absolute, or relative to the session's workdir.
     pub paths: Vec<PathBuf>,
+    /// Where the command runs (`092`).
+    pub reach: Reach,
+    /// The addresses it reaches for, as far as the agent names them.
+    pub hosts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -453,9 +519,26 @@ pub enum Decision {
 
 impl Policy {
     /// FR-006, in order: Deny rules and actions set to Deny; restricted
-    /// folders; edits of what a folder brings for agents, which ask (`091`);
-    /// Allow rules; the mode over the actions; else ask.
+    /// folders; a command that leaves the sandbox, which asks (`092`); edits
+    /// of what a folder brings for agents, which ask (`091`); Allow rules;
+    /// commands in the sandbox, when the user lets them; the mode over the
+    /// actions; else ask.
     pub fn decide(&self, call: &Call) -> Decision {
+        let decision = self.decide_call(call);
+        // The addresses a command names are asked for beside the command.
+        if call.hosts.is_empty() || !matches!(decision, Decision::Allow { .. }) {
+            return decision;
+        }
+        match self.values.network() {
+            Level::Allow => decision,
+            Level::Ask => Decision::Ask,
+            Level::Deny => Decision::Deny {
+                reason: format!("Refused: {} is set to Deny", Action::Network.label()),
+            },
+        }
+    }
+
+    fn decide_call(&self, call: &Call) -> Decision {
         let values = &self.values;
         let base = match call.kind {
             PermissionKind::Read => Action::Read,
@@ -518,12 +601,18 @@ impl Policy {
             };
         }
 
-        // 3. What agents run by themselves is not changed behind the user.
+        // 3. What was allowed for work within the limit is no yes for work
+        // outside of it.
+        if call.reach == Reach::Leaves {
+            return Decision::Ask;
+        }
+
+        // 4. What agents run by themselves is not changed behind the user.
         if call.kind == PermissionKind::Edit && paths.iter().any(|p| self.is_guarded(p)) {
             return Decision::Ask;
         }
 
-        // 4. Allow rules: every command of a plain line must match one.
+        // 5. Allow rules: every command of a plain line must match one.
         if let Some(split) = &split
             && !split.opaque
             && !split.commands.is_empty()
@@ -542,14 +631,22 @@ impl Policy {
             }
         }
 
-        // 5. The mode over the actions.
+        // 6. The sandbox holds what the command does; what else the call is
+        // about keeps its own level.
+        let sandboxed = base == Action::RunCommand
+            && call.reach == Reach::Inside
+            && values.sandboxed_commands == SandboxedCommands::Allow;
+
+        // 7. The mode over the actions.
         let level = actions
             .iter()
+            .filter(|a| !(sandboxed && **a == Action::RunCommand))
             .map(|a| effective(values.mode, *a, values.level(*a)))
             .fold(Level::Allow, Level::stricter);
         match level {
             Level::Allow => Decision::Allow {
                 reason: match values.mode {
+                    _ if sandboxed => "Allowed: in the sandbox".to_owned(),
                     Mode::Auto => "Allowed: mode Auto".to_owned(),
                     Mode::AcceptEdits if base == Action::Edit => {
                         "Allowed: mode Accept edits".to_owned()
@@ -911,6 +1008,8 @@ mod tests {
             kind: PermissionKind::Command,
             command: Some(line.to_owned()),
             paths: Vec::new(),
+            reach: Reach::Open,
+            hosts: Vec::new(),
         }
     }
 
@@ -935,6 +1034,8 @@ mod tests {
             kind,
             command: None,
             paths: vec![PathBuf::from(path)],
+            reach: Reach::Open,
+            hosts: Vec::new(),
         }
     }
 
@@ -1314,6 +1415,8 @@ mod tests {
             kind: PermissionKind::Other,
             command: None,
             paths: Vec::new(),
+            reach: Reach::Open,
+            hosts: Vec::new(),
         };
         assert_eq!(p.decide(&other), Decision::Ask);
         // No setting approves a plan (`069` FR-002).
@@ -1326,6 +1429,8 @@ mod tests {
             kind: PermissionKind::Fetch,
             command: None,
             paths: Vec::new(),
+            reach: Reach::Open,
+            hosts: Vec::new(),
         };
         assert!(allowed(&p.decide(&fetch)));
         let deny = policy(values(json!({ "mode": "auto", "network": "deny" })), true);
@@ -1409,5 +1514,138 @@ mod tests {
         let v = PermissionValues::combine(&layers, None);
         assert_eq!(v.for_sessions(Action::SessionRename), Level::Ask);
         assert_eq!(v.for_sessions(Action::SessionRead), Level::Deny);
+    }
+
+    #[test]
+    fn a_folder_turns_the_sandbox_on_and_never_off() {
+        let on = |source, value| {
+            let user = |v: bool| (LayerSource::User, layer(json!({ "sandbox": v })));
+            let of = |v: bool| {
+                let layers = [user(v), (source, layer(json!({ "sandbox": value })))];
+                PermissionValues::combine(&layers, None).sandbox
+            };
+            (of(false), of(true))
+        };
+        for source in [
+            LayerSource::Workspace,
+            LayerSource::Folder { trusted: false },
+            LayerSource::Folder { trusted: true },
+            LayerSource::Added,
+        ] {
+            assert_eq!(on(source, true), (true, true), "{source:?}");
+            assert_eq!(on(source, false), (false, true), "{source:?}");
+        }
+        assert!(!PermissionValues::default().sandbox);
+
+        let (l, problems) = PermissionLayer::parse(&json!({
+            "sandbox": "no", "sandboxed_commands": "always"
+        }));
+        assert_eq!(l.sandbox, Some(true));
+        assert_eq!(l.sandboxed_commands, Some(SandboxedCommands::AsRunCommand));
+        assert_eq!(problems.len(), 2, "{problems:?}");
+    }
+
+    #[test]
+    fn only_a_layer_that_may_loosen_lets_commands_in_the_sandbox_run() {
+        let of = |source| {
+            let layers = [(source, layer(json!({ "sandboxed_commands": "allow" })))];
+            PermissionValues::combine(&layers, None).sandboxed_commands
+        };
+        use SandboxedCommands::{Allow, AsRunCommand};
+        assert_eq!(of(LayerSource::User), Allow);
+        assert_eq!(of(LayerSource::Folder { trusted: true }), Allow);
+        assert_eq!(of(LayerSource::Folder { trusted: false }), AsRunCommand);
+        assert_eq!(of(LayerSource::Workspace), AsRunCommand);
+        assert_eq!(of(LayerSource::Added), AsRunCommand);
+    }
+
+    fn sandboxed(line: &str, reach: Reach, hosts: &[&str]) -> Call {
+        Call {
+            reach,
+            hosts: hosts.iter().map(|h| (*h).to_owned()).collect(),
+            ..command(line)
+        }
+    }
+
+    #[test]
+    fn a_command_that_leaves_the_sandbox_always_asks() {
+        for mode in Mode::ALL {
+            let p = |more: Value| {
+                let mut v = json!({
+                    "mode": mode.key(), "run_command": "allow", "sandboxed_commands": "allow",
+                    "rules": [{ "kind": "allow", "pattern": "docker *" },
+                              { "kind": "deny", "pattern": "docker push *" }]
+                });
+                v.as_object_mut()
+                    .unwrap()
+                    .extend(more.as_object().unwrap().clone());
+                v
+            };
+            let leaves = |line| sandboxed(line, Reach::Leaves, &[]);
+            let open = policy(values(p(json!({}))), true);
+            assert_eq!(open.decide(&leaves("docker up")), Decision::Ask, "{mode:?}");
+            assert!(denied(&open.decide(&leaves("docker push x"))), "{mode:?}");
+            let deny = policy(values(p(json!({ "run_command": "deny" }))), true);
+            assert!(denied(&deny.decide(&leaves("docker up"))), "{mode:?}");
+            let restricted = policy(values(p(json!({}))), false);
+            assert!(denied(&restricted.decide(&leaves("docker up"))), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn commands_in_the_sandbox_run_when_the_user_lets_them() {
+        let of = |v: Value| policy(values(v), true);
+        let p = of(json!({
+            "sandboxed_commands": "allow",
+            "rules": [{ "kind": "deny", "pattern": "rm *" }]
+        }));
+        let reason = "Allowed: in the sandbox".to_owned();
+        let inside = |line| sandboxed(line, Reach::Inside, &[]);
+        assert_eq!(
+            p.decide(&inside("cargo test $(x)")),
+            Decision::Allow { reason }
+        );
+        assert_eq!(p.decide(&command("cargo test")), Decision::Ask);
+        assert!(denied(&p.decide(&inside("rm -rf x"))));
+        assert_eq!(p.decide(&inside("git push")), Decision::Ask);
+        let push = of(json!({ "sandboxed_commands": "allow", "git_push": "deny" }));
+        assert!(denied(&push.decide(&inside("git push"))));
+        let off = of(json!({ "sandboxed_commands": "allow", "run_command": "deny" }));
+        assert!(denied(&off.decide(&inside("ls"))));
+        let default = of(json!({}));
+        assert_eq!(default.decide(&inside("ls")), Decision::Ask);
+        let restricted = policy(values(json!({ "sandboxed_commands": "allow" })), false);
+        assert!(denied(&restricted.decide(&inside("ls"))));
+        let edit = Call {
+            reach: Reach::Inside,
+            ..call(PermissionKind::Edit, "a.rs")
+        };
+        assert_eq!(p.decide(&edit), Decision::Ask);
+    }
+
+    #[test]
+    fn an_address_is_decided_by_use_the_network() {
+        let of = |v: Value| policy(values(v), true);
+        let address = Call {
+            kind: PermissionKind::Fetch,
+            command: None,
+            ..sandboxed("", Reach::Open, &["example.com"])
+        };
+        assert_eq!(of(json!({})).decide(&address), Decision::Ask);
+        assert!(allowed(&of(json!({ "network": "allow" })).decide(&address)));
+        assert!(denied(&of(json!({ "network": "deny" })).decide(&address)));
+        assert!(allowed(&of(json!({ "mode": "auto" })).decide(&address)));
+        let deny = of(json!({ "mode": "auto", "network": "deny" }));
+        assert!(denied(&deny.decide(&address)));
+
+        // A yes for the command is none for the address it names.
+        let line = sandboxed("curl x", Reach::Inside, &["example.com"]);
+        let rule = json!([{ "kind": "allow", "pattern": "curl *" }]);
+        let with = |network| of(json!({ "network": network, "rules": rule }));
+        assert_eq!(with("ask").decide(&line), Decision::Ask);
+        assert!(allowed(&with("allow").decide(&line)));
+        assert!(denied(&with("deny").decide(&line)));
+        let sandbox = of(json!({ "sandboxed_commands": "allow" }));
+        assert_eq!(sandbox.decide(&line), Decision::Ask);
     }
 }

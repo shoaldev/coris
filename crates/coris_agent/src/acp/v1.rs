@@ -1479,6 +1479,10 @@ pub(super) fn tool_fields(
         parent,
         findings_call: [f.name.as_deref(), tool_name.as_deref()].contains(&Some(FINDINGS_TOOL)),
         report: f.raw_input.as_ref().and_then(crate::findings::read),
+        asked: crate::sandbox::Asked::read(
+            f.name.as_deref().or(tool_name.as_deref()),
+            f.raw_input.as_ref(),
+        ),
     }
 }
 
@@ -1760,6 +1764,74 @@ mod tests {
                                 "settings": { "crossSessionInbound": "refuse" },
                                 "settingSources": ["user"] })
         );
+    }
+
+    /// `092`, contracts/core-api.md "Claude Code".
+    #[test]
+    fn claude_code_is_told_about_its_sandbox() {
+        use crate::permissions::Level;
+        use crate::sandbox::{Wanted, Wish};
+        let options = |wish: Wish, restricted| {
+            let launch = McpLaunch {
+                restricted,
+                sandbox: wish,
+                ..McpLaunch::default()
+            };
+            mcp(&launch, true).1.unwrap()["claudeCode"]["options"].clone()
+        };
+        let wish = |wanted, network| Wish {
+            wanted,
+            network,
+            ..Wish::default()
+        };
+        let sandbox = |network: serde_json::Value| serde_json::json!({ "enabled": true, "failIfUnavailable": true, "network": network });
+        let of = |network| options(wish(Wanted::On, network), false);
+        assert_eq!(
+            of(Level::Ask)["sandbox"],
+            sandbox(serde_json::json!({ "allowLocalBinding": true }))
+        );
+        assert_eq!(
+            of(Level::Allow)["sandbox"],
+            sandbox(serde_json::json!({ "allowLocalBinding": true, "allowedDomains": ["*"] }))
+        );
+        assert_eq!(
+            of(Level::Deny)["sandbox"],
+            sandbox(serde_json::json!({ "allowLocalBinding": true, "strictAllowlist": true }))
+        );
+        // The user's own keeps the addresses written there.
+        let own = options(wish(Wanted::Own, Level::Allow), false);
+        assert_eq!(
+            own["sandbox"],
+            serde_json::json!({ "enabled": true, "failIfUnavailable": true })
+        );
+        let locked = Wish {
+            locked: true,
+            ..wish(Wanted::On, Level::Ask)
+        };
+        let locked = options(locked, false);
+        assert_eq!(locked["sandbox"]["allowUnsandboxedCommands"], false);
+
+        // What leaves asks, beside what `091` passes and in a restricted
+        // folder too.
+        let leaves = "Bash(dangerouslyDisableSandbox:true)";
+        for options in [&own, &options(wish(Wanted::On, Level::Ask), true)] {
+            let settings = &options["settings"];
+            let ask = settings["permissions"]["ask"].as_array().unwrap();
+            assert!(ask.contains(&leaves.into()));
+            assert!(ask.contains(&"Monitor(dangerouslyDisableSandbox:true)".into()));
+            let hook = &settings["hooks"]["PreToolUse"][0];
+            assert_eq!(hook["matcher"], "Bash|Monitor");
+        }
+        assert!(own["settings"]["hooks"]["ConfigChange"].is_array());
+
+        let off = options(wish(Wanted::Off, Level::Ask), false);
+        assert_eq!(off["sandbox"], serde_json::json!({ "enabled": false }));
+        let no = options(Wish::default(), false);
+        assert_eq!(no.get("sandbox"), None);
+        for options in [off, no] {
+            assert!(options["settings"]["hooks"].get("PreToolUse").is_none());
+            assert!(!options["settings"].to_string().contains(leaves));
+        }
     }
 
     /// `091` R5: settings changed while the agent works do not count, and an

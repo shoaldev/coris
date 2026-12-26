@@ -123,6 +123,8 @@ fn asked(state: PermissionState) -> Entry {
             options: options(&claude_plan_options()),
             state,
             reason: None,
+            reach: Default::default(),
+            hosts: Vec::new(),
         }),
         answered_at: None,
     }))

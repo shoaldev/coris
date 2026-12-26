@@ -160,6 +160,29 @@ fn the_settings_of_claude_code() {
 }
 
 #[test]
+fn what_loosens_the_sandbox() {
+    let loosens = |sandbox: serde_json::Value| {
+        let folder = Folder::new();
+        folder.json("web/.claude/settings.json", &json!({ "sandbox": sandbox }));
+        let contents = folder.read("web");
+        assert!(!contents.loosens_sandbox(Agent::Codex));
+        contents.loosens_sandbox(Agent::Claude)
+    };
+    assert!(!loosens(json!({ "enabled": false })));
+    assert!(!loosens(
+        json!({ "enabled": true, "autoAllowBashIfSandboxed": true })
+    ));
+    assert!(!loosens(
+        json!({ "filesystem": { "denyRead": ["~/.ssh"] } })
+    ));
+    assert!(loosens(json!({ "filesystem": { "allowWrite": ["/tmp"] } })));
+    assert!(loosens(json!({ "excludedCommands": ["docker *"] })));
+    assert!(loosens(
+        json!({ "network": { "allowedDomains": ["x.dev"] } })
+    ));
+}
+
+#[test]
 fn harmless_keys_are_not_listed_and_others_are() {
     for (file, lists) in [
         ("web/.claude/settings.json", claude::LISTS),

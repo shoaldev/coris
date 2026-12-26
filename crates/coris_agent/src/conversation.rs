@@ -715,6 +715,9 @@ pub struct ToolCallFields {
     /// The list its input holds.
     #[serde(default)]
     pub report: Option<Report>,
+    /// What its input says about the sandbox (`092`): read when it asks.
+    #[serde(default)]
+    pub asked: crate::sandbox::Asked,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -779,6 +782,11 @@ pub struct PermissionRequest {
     /// (`015` R11); `None` for a request the user answers.
     #[serde(default)]
     pub reason: Option<String>,
+    /// Where its command runs, and the addresses it reaches for (`092`).
+    #[serde(default)]
+    pub reach: crate::sandbox::Reach,
+    #[serde(default)]
+    pub hosts: Vec<String>,
 }
 
 /// A login method the agent offers (R9).
@@ -3719,6 +3727,8 @@ mod tests {
             }],
             state: PermissionState::Pending,
             reason: None,
+            reach: Default::default(),
+            hosts: Vec::new(),
         }
     }
 

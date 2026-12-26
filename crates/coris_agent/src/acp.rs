@@ -18,7 +18,9 @@ use crate::conversation::{
     LoginMethod, PermissionKind, PermissionOption, SubagentPatch, ToolCallFields, Update,
 };
 use crate::mcp::McpLaunch;
+use crate::permissions::Level;
 use crate::process::Pipes;
+use crate::sandbox::{Wanted, Wish};
 use crate::{
     AccountState, AgentError, ConfigChoice, ListedSession, QuotaPool, SessionModes, SlashCommand,
 };
@@ -79,7 +81,8 @@ pub(crate) struct AgentInfo {
 /// folder it reads the user's settings only, as those of the folder run hooks
 /// and MCP servers before any request reaches Coris (`015` FR-017). In any
 /// other it takes up no changed settings or skills while it runs, and asks
-/// before it edits them (`091` R5). Other agents ignore them.
+/// before it edits them (`091` R5). Then the sandbox (`092`). Other agents ignore
+/// them.
 fn claude_options(launch: &McpLaunch, suggest: bool) -> serde_json::Value {
     let mut disallowed = launch.disallowed();
     disallowed.push("ListAgents".into());
@@ -100,7 +103,52 @@ fn claude_options(launch: &McpLaunch, suggest: bool) -> serde_json::Value {
         }] });
         options["settings"]["permissions"] = serde_json::json!({ "ask": guards(&launch.guarded) });
     }
+    add_sandbox(&mut options, &launch.sandbox);
     options
+}
+
+/// Turns the command `allowed_domains` names addresses in into a request: a
+/// rule matches no list. Without it the agent's own mode may let them
+/// through.
+const ASK_FOR_ADDRESSES: &str = r#"grep -q '"allowed_domains"' && printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}' || true"#;
+
+/// What Claude Code is told about its sandbox (`092` R3). That no command
+/// leaves it without a request holds also when only the user's own settings
+/// turn it on.
+fn add_sandbox(options: &mut serde_json::Value, wish: &Wish) {
+    if wish.wanted == Wanted::Off {
+        options["sandbox"] = serde_json::json!({ "enabled": false });
+    }
+    if !wish.is_on() {
+        return;
+    }
+    let mut sandbox = serde_json::json!({ "enabled": true, "failIfUnavailable": true });
+    if wish.wanted == Wanted::On {
+        sandbox["network"] = match wish.network {
+            Level::Allow => {
+                serde_json::json!({ "allowLocalBinding": true, "allowedDomains": ["*"] })
+            }
+            Level::Ask => serde_json::json!({ "allowLocalBinding": true }),
+            Level::Deny => {
+                serde_json::json!({ "allowLocalBinding": true, "strictAllowlist": true })
+            }
+        };
+    }
+    if wish.locked {
+        sandbox["allowUnsandboxedCommands"] = false.into();
+    }
+    options["sandbox"] = sandbox;
+    let settings = &mut options["settings"];
+    let ask = &mut settings["permissions"]["ask"];
+    if !ask.is_array() {
+        *ask = serde_json::json!([]);
+    }
+    let rules = ["Bash", "Monitor"].map(|t| format!("{t}(dangerouslyDisableSandbox:true)").into());
+    ask.as_array_mut().expect("a list").extend(rules);
+    settings["hooks"]["PreToolUse"] = serde_json::json!([{
+        "matcher": "Bash|Monitor",
+        "hooks": [{ "type": "command", "command": ASK_FOR_ADDRESSES }],
+    }]);
 }
 
 /// The rules that make an edit of what a folder brings ask. The files are

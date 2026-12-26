@@ -121,6 +121,7 @@ impl Folder {
             cwd: dir.clone(),
             suggestions: false,
             trust,
+            sandbox: None,
         });
         let id = SessionId::new();
         process.set_mcp(

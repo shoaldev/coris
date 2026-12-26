@@ -35,6 +35,7 @@ fn spawn(id: &str, program: &str, args: &[String], cwd: &Path) -> Spawn {
         cwd: cwd.to_path_buf(),
         suggestions: true,
         trust: Default::default(),
+        sandbox: None,
     }
 }
 

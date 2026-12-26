@@ -55,7 +55,21 @@ impl Harness {
 
     fn with(mut script: Script, timeouts: Timeouts) -> Self {
         script.v2 = over_v2();
-        let (process, events) = AgentProcess::in_process_with(agent(), script, (timeouts, true));
+        Self::run(agent(), script, timeouts)
+    }
+
+    /// As the built-in agent `id`.
+    fn of(id: &str, mut script: Script) -> Self {
+        script.v2 = over_v2();
+        let agent = AgentDefinition {
+            id: id.into(),
+            ..agent()
+        };
+        Self::run(agent, script, fast())
+    }
+
+    fn run(agent: AgentDefinition, script: Script, timeouts: Timeouts) -> Self {
+        let (process, events) = AgentProcess::in_process_with(agent, script, (timeouts, true));
         Harness {
             process,
             events,
@@ -427,6 +441,7 @@ fn permission_script() -> Script {
                 diff,
                 options,
                 plan: None,
+                input: None,
                 branches: vec![
                     branch(PermissionOptionKind::AllowOnce),
                     branch(PermissionOptionKind::AllowAlways),
@@ -519,6 +534,7 @@ fn a_replaced_request_becomes_cancelled() {
             diff: None,
             options: vec![("ok".into(), "OK".into(), PermissionOptionKind::AllowOnce)],
             plan: None,
+            input: None,
             branches: vec![],
         }],
     );
@@ -665,6 +681,7 @@ fn an_allow_without_an_allow_once_option_still_asks() {
                 PermissionOptionKind::AllowAlways,
             )],
             plan: None,
+            input: None,
             branches: vec![],
         }],
     );
@@ -1956,6 +1973,7 @@ fn ask(tool_call: &str, kind: ToolKind) -> Step {
             diff: None,
             options,
             plan: None,
+            input: None,
             branches,
         },
         _ => unreachable!(),
@@ -6393,5 +6411,128 @@ fn the_agents_question_for_an_own_tool_is_answered_by_coris() {
         assert!(log.calls().contains(&"permission:AllowOnce".to_owned()));
         let asked = |e: &Entry| matches!(e, Entry::Permission(_));
         assert!(!h.entries(&id).iter().any(asked));
+    }
+}
+
+/// A session of `agent` with the sandbox as wanted (`092`).
+fn sandboxed(agent: &str, script: Script, wanted: Wanted, dir: &Path) -> (Harness, SessionId) {
+    let mut h = Harness::of(agent, script);
+    h.ready();
+    let id = SessionId::new();
+    let mut launch = crate::mcp::McpLaunch::default();
+    launch.sandbox.wanted = wanted;
+    h.process.set_mcp(&id, launch);
+    h.process.open(id.clone(), dir.to_path_buf(), None);
+    h.until_state(&id, SessionState::Idle);
+    (h, id)
+}
+
+#[test]
+fn a_command_that_leaves_the_sandbox_waits_for_the_user() {
+    let tmp = dir();
+    let ask = |id: &str, more: serde_json::Value| {
+        let mut input = serde_json::json!({ "command": "docker up" });
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        Step::ask_command(id, "docker up").input(input)
+    };
+    let script = Script::new().on_prompt(
+        "go",
+        vec![
+            ask("t1", serde_json::json!({})),
+            ask(
+                "t2",
+                serde_json::json!({ "dangerouslyDisableSandbox": true }),
+            ),
+        ],
+    );
+    let (mut h, id) = sandboxed("claude-code", script, Wanted::On, tmp.path());
+    let auto = serde_json::json!({ "mode": "auto",
+        "rules": [{ "kind": "allow", "pattern": "docker *" }] });
+    h.process.set_policy(&id, policy_with(tmp.path(), auto));
+    h.process.prompt(&id, "go".into());
+    let request = h.pending_request(&id);
+    assert_eq!(request.tool_call, "t2");
+    assert_eq!(request.reach, Reach::Leaves);
+    let kinds: Vec<_> = request.options.iter().map(|o| o.kind).collect();
+    use PermissionOptionKind::{AllowOnce, RejectOnce};
+    assert_eq!(kinds, [AllowOnce, RejectOnce]);
+    let first = h.entries(&id).into_iter().find_map(|e| match e {
+        Entry::Permission(p) if p.tool_call == "t1" => Some(p),
+        _ => None,
+    });
+    assert_eq!(first.unwrap().reach, Reach::Inside);
+}
+
+#[test]
+fn an_address_is_shown_and_decided_as_the_network() {
+    let tmp = dir();
+    let script = Script::new().on_prompt(
+        "go",
+        vec![
+            Step::ask_titled("n1", "example.com")
+                .input(serde_json::json!({ "host": "example.com" })),
+        ],
+    );
+    let (mut h, id) = sandboxed("claude-code", script.clone(), Wanted::On, tmp.path());
+    let settings = |v| policy_with(tmp.path(), v);
+    h.process
+        .set_policy(&id, settings(serde_json::json!({ "network": "deny" })));
+    let refused = decided_turn(&mut h, &id);
+    assert_eq!(
+        refused.reason.unwrap(),
+        "Refused: Use the network is set to Deny"
+    );
+
+    let (mut h, id) = sandboxed("claude-code", script, Wanted::On, tmp.path());
+    h.process.set_policy(&id, settings(serde_json::json!({})));
+    h.process.prompt(&id, "go".into());
+    let request = h.pending_request(&id);
+    assert_eq!(request.kind, PermissionKind::Fetch);
+    assert_eq!(request.hosts, ["example.com"]);
+    assert_eq!(request.options.len(), 2);
+}
+
+#[test]
+fn codex_opens_in_the_mode_that_asks() {
+    let tmp = dir();
+    let mode = |id: &str| (id.to_owned(), id.to_owned());
+    let script = |first: &str| {
+        let mut script = Script::new().on_prompt("go", vec![Step::ask_command("t1", "ls")]);
+        let modes = [first, "agent", "workspace-write", "agent-full-access"];
+        script.modes = modes.map(mode).to_vec();
+        script
+    };
+    let set = |script: &Script| {
+        let calls = script.calls().into_iter();
+        calls.filter(|c| c.contains("mode")).collect::<Vec<_>>()
+    };
+    for (first, wanted, sets) in [
+        ("agent", Wanted::On, Some("workspace-write")),
+        ("read-only", Wanted::On, None),
+        ("agent", Wanted::Off, Some("agent-full-access")),
+        ("agent", Wanted::No, None),
+    ] {
+        let script = script(first);
+        let (mut h, id) = sandboxed("codex", script.clone(), wanted, tmp.path());
+        assert_eq!(
+            set(&script).len(),
+            sets.iter().count(),
+            "{first} {wanted:?}"
+        );
+        if let Some(mode) = sets {
+            assert!(set(&script)[0].ends_with(mode), "{:?}", set(&script));
+        }
+        if wanted == Wanted::On {
+            // Every request of it is one to leave.
+            h.process.set_policy(
+                &id,
+                policy_with(tmp.path(), serde_json::json!({ "mode": "auto" })),
+            );
+            h.process.prompt(&id, "go".into());
+            assert_eq!(h.pending_request(&id).reach, Reach::Leaves);
+        }
     }
 }

@@ -113,7 +113,7 @@ fn a_running_turn_ends_before_its_session_is_opened_again(cx: &mut TestAppContex
 }
 
 /// A session of the fake agent under Codex's id.
-fn codex_session(cx: &mut TestAppContext, o: &Opened, task: &str) -> SessionId {
+pub(super) fn codex_session(cx: &mut TestAppContext, o: &Opened, task: &str) -> SessionId {
     click(cx, o.window, "new-session");
     pick(cx, o, "draft-agent", "draft-agent-codex");
     pick(cx, o, "draft-where", "draft-where-folder");
