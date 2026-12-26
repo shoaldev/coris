@@ -701,6 +701,9 @@ fn wants(agents: &AgentSessions, session: &SessionView) -> &'static str {
         return "Asks a question";
     }
     match session.pending_request() {
+        Some(r) if r.reach == coris_agent::sandbox::Reach::Leaves => {
+            "Wants to run a command outside the sandbox"
+        }
         Some(r) if r.command.is_some() || r.kind == PermissionKind::Command => {
             "Wants to run a command"
         }

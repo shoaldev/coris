@@ -787,6 +787,17 @@ pub struct PermissionRequest {
     pub reach: crate::sandbox::Reach,
     #[serde(default)]
     pub hosts: Vec<String>,
+    /// What the agent says of a command that leaves the sandbox.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub says: Option<String>,
+}
+
+impl PermissionRequest {
+    /// A yes to it widens what the sandbox holds (`092`): it is given only
+    /// where the whole request shows.
+    pub fn widens_sandbox(&self) -> bool {
+        self.reach == crate::sandbox::Reach::Leaves || !self.hosts.is_empty()
+    }
 }
 
 /// A login method the agent offers (R9).
@@ -824,6 +835,9 @@ pub enum Notice {
     NewConversation,
     /// Something about the folders the session works in (`085`), in words.
     Folders(String),
+    /// The session opened in another mode than the agent's own (`092`), in
+    /// words.
+    Mode(String),
     /// A turn ended for a reason other than the end of the turn or a stop.
     TurnEnded {
         reason: String,
@@ -3729,6 +3743,7 @@ mod tests {
             reason: None,
             reach: Default::default(),
             hosts: Vec::new(),
+            says: None,
         }
     }
 

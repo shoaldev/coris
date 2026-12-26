@@ -60,7 +60,10 @@ While `Missing`, no message goes to the agent; it waits in the session as in `09
 | `hosts: Vec<String>` | Addresses, as plain text |
 
 `PermissionRequest` (conversation) gains the same two with `#[serde(default)]`. An address request has the kind `Fetch`.
-`reason` of the request keeps what the agent says, for one that leaves.
+Its `says` holds what the agent says, for one that leaves; `reason` stays the word of the user's settings. Of the
+agent's options only the yes and the no for this once are kept, for a request that leaves or names an address.
+
+`Notice::Mode` is the line of a session that opened in another mode than the agent's own.
 
 - `Inside` only when the state is `On` and there are no excluded commands. If in doubt, `Open`.
 - `hosts` with invisible or direction-changing characters are shown as in `091`; an empty one makes the call `Other`: it

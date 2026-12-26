@@ -53,6 +53,8 @@ pub(crate) mod sandbox;
 #[cfg(test)]
 mod sandbox_tests;
 #[cfg(test)]
+mod sandbox_view_tests;
+#[cfg(test)]
 mod saving_tests;
 mod side_chat;
 pub(crate) mod split;
@@ -4142,7 +4144,7 @@ const SAVE_BUDGET: Duration = Duration::from_millis(1);
 /// Between two such steps, for the window to draw and take input.
 const SAVE_PAUSE: Duration = Duration::from_millis(1);
 /// The agent that learns which folders count when its process starts.
-const CODEX: &str = "codex";
+pub(crate) const CODEX: &str = "codex";
 
 /// How often idle agents are looked at, and how long they may idle (US5.10).
 const IDLE_CHECK: Duration = Duration::from_secs(60);
@@ -4880,10 +4882,14 @@ impl crate::Shell {
         let Some((title, session, folder, detail, request, allow, deny)) =
             self.agents.read(cx).session(&id).and_then(|s| {
                 let r = s.pending_request()?;
+                // One that widens the sandbox is allowed where the whole of it
+                // shows (`092`).
+                let ask = crate::sandbox_view::ask(r, &[]);
                 let allow = r
                     .options
                     .iter()
                     .find(|o| o.kind == coris_agent::PermissionOptionKind::AllowOnce)
+                    .filter(|_| ask.is_none())
                     .map(|o| o.id.clone());
                 let deny = r
                     .options
@@ -4894,7 +4900,9 @@ impl crate::Shell {
                     .command
                     .clone()
                     .or_else(|| r.diffs.first().map(|d| d.path.display().to_string()));
-                let title = if r.command.is_some() {
+                let title = if let Some(ask) = ask {
+                    format!("{} \u{b7} {}", s.info.agent_name, ask.title)
+                } else if r.command.is_some() {
                     format!("{} wants to run a command", s.info.agent_name)
                 } else {
                     format!("{} \u{b7} {}", s.info.agent_name, r.title)

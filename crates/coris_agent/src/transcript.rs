@@ -1329,6 +1329,7 @@ mod tests {
                 reason: None,
                 reach: Default::default(),
                 hosts: Vec::new(),
+                says: None,
             },
             text: "# Refunds\n\n1. test\n".into(),
         });

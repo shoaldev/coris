@@ -21,7 +21,8 @@ fn hides(c: char) -> bool {
             | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
 }
 
-pub(super) fn plain(text: &str) -> String {
+/// Also for an address an agent names (`092`).
+pub fn plain(text: &str) -> String {
     let mut shown = String::new();
     let mut spaces = 0;
     let mut chars = text.trim_end().chars().peekable();

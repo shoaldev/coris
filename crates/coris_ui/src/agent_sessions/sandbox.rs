@@ -2,7 +2,7 @@
 //! off for one session, and that nothing is sent while it cannot start.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use coris_agent::permissions::{Level, PermissionValues};
 use coris_agent::sandbox::{self, Sandbox, Wanted, Wish};
@@ -20,6 +20,20 @@ pub(super) struct Checks {
     found: HashMap<&'static str, Option<String>>,
     /// The last look that was started: an older one that ends says nothing.
     look: u64,
+}
+
+/// What the popover of the mark says of a session, beside its state.
+pub(crate) struct Facts {
+    /// What holds for its commands: while it is open, what it was opened
+    /// with.
+    pub wish: Wish,
+    /// Something else holds from the next message on.
+    pub changes: bool,
+    /// Turned off for this session, perhaps only from then on.
+    pub off: bool,
+    /// The user gave Codex rules that run commands outside without asking.
+    pub rules: bool,
+    pub folders: Vec<PathBuf>,
 }
 
 impl AgentSessions {
@@ -51,6 +65,11 @@ impl AgentSessions {
 
     /// The same for a session of the list, or a side chat.
     pub(super) fn wish_of(&self, id: &SessionId) -> Wish {
+        let off = self.session(id).is_some_and(|s| s.sandbox_off);
+        self.wish_if(id, off)
+    }
+
+    fn wish_if(&self, id: &SessionId, off: bool) -> Wish {
         let Some(session) = self.session(id) else {
             return Wish::default();
         };
@@ -58,7 +77,7 @@ impl AgentSessions {
         let mut policy = self.policies.get(&info.folder).cloned().unwrap_or_default();
         policy.values = policy.values.at_most(info.mode);
         self.add_to_policy(id, &mut policy);
-        self.wish(&info.agent_id, &policy.values, session.sandbox_off)
+        self.wish(&info.agent_id, &policy.values, off)
     }
 
     /// The same for one that opens in `folder` and is never listed.
@@ -130,7 +149,7 @@ impl AgentSessions {
         .detach();
     }
 
-    pub(super) fn sandboxes_found(
+    pub(crate) fn sandboxes_found(
         &mut self,
         found: HashMap<&'static str, Option<String>>,
         cx: &mut Context<Self>,
@@ -153,7 +172,7 @@ impl AgentSessions {
 
     /// No message goes to the session, as its commands would run without the
     /// sandbox (`092` FR-004).
-    pub(super) fn sandbox_holds_back(&self, id: &SessionId) -> bool {
+    pub(crate) fn sandbox_holds_back(&self, id: &SessionId) -> bool {
         self.session(id).is_some_and(|s| {
             s.info.run_mode == RunMode::Chat
                 && self.sandbox_missing(&s.info.agent_id).is_some()
@@ -162,10 +181,6 @@ impl AgentSessions {
     }
 
     /// What the session shows. While it is open, what it was opened with.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "for the screens (T013 to T019)")
-    )]
     pub fn sandbox(&self, id: &SessionId) -> Sandbox {
         let Some(session) = self.session(id) else {
             return Sandbox::NotAsked;
@@ -182,17 +197,57 @@ impl AgentSessions {
         }
     }
 
+    /// Whether the user wants it for the session, on or off for now.
+    pub(crate) fn sandbox_wanted(&self, id: &SessionId) -> bool {
+        self.wish_if(id, false).wanted == Wanted::On
+    }
+
+    pub(crate) fn sandbox_is_off(&self, id: &SessionId) -> bool {
+        self.session(id).is_some_and(|s| s.sandbox_off)
+    }
+
+    /// It is off from the next message on, and still on for the running turn.
+    pub(crate) fn sandbox_goes_off(&self, id: &SessionId) -> bool {
+        self.session(id)
+            .is_some_and(|s| s.sandbox_off && s.info.connected && s.opened.wish().is_on())
+    }
+
+    /// Reads files: only for an open popover.
+    pub(crate) fn sandbox_facts(&self, id: &SessionId) -> Option<Facts> {
+        let next = self.wish_next(id)?;
+        let session = self.session(id)?;
+        let info = &session.info;
+        let now = info.connected.then_some(session.opened.wish());
+        let mut folders = vec![info.workdir.dir().to_path_buf()];
+        folders.extend(info.extra_folders.iter().cloned());
+        Some(Facts {
+            changes: now.is_some_and(|now| *now != next),
+            wish: now.cloned().unwrap_or(next),
+            off: session.sandbox_off,
+            rules: info.agent_id == CODEX && sandbox::codex_rules(&self.env),
+            folders,
+        })
+    }
+
     /// Turns it off for this session, which the user confirmed, or on again.
     /// It counts from the next message on, and until Coris ends.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "for the screens (T013 to T019)")
-    )]
     pub fn set_sandbox_off(&mut self, id: &SessionId, off: bool, cx: &mut Context<Self>) {
         let Some(session) = self.session_mut(id) else {
             return;
         };
         session.sandbox_off = off;
+        // Codex has one mode without it. It is told when the session opens;
+        // the control shows it before.
+        let info = &mut session.info;
+        let mode = match off {
+            true => sandbox::mode_without(&info.agent_id),
+            false => (info.agent_id == CODEX).then_some(sandbox::CODEX_ASKS),
+        };
+        if let Some(mode) = mode.filter(|_| !info.state.is_live_turn())
+            && info.modes.available.iter().any(|m| m.id == mode)
+        {
+            info.modes.current = Some(mode.to_owned());
+        }
         self.close_after_trust_change(id, cx);
         self.look_at_session(id, cx);
         cx.notify();

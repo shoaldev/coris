@@ -56,6 +56,9 @@ filled. A long address is not cut: its end decides who owns it.
 "Allowed: in the sandbox" · "Outside the sandbox" · "Stopped by the sandbox" · "Stopped by the sandbox: example.com" ·
 "Probably stopped by the sandbox".
 
+"Allowed: in the sandbox" is the outcome line of the request, where every other reason stands; the others belong to the
+command's row.
+
 ## Questions (cards 8 and 9)
 
 | When | Title | Text | Buttons |

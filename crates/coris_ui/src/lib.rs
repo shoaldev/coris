@@ -96,6 +96,7 @@ mod right_sidebar;
 mod sample;
 #[cfg(test)]
 mod sample_repo;
+mod sandbox_view;
 mod scrollbars;
 mod search;
 mod searching;

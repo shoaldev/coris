@@ -209,6 +209,30 @@ const COMMANDS: &[PaletteCommand] = &[
         run: |shell, window, cx| shell.open_folders(window, cx),
     },
     PaletteCommand {
+        id: "session.sandbox_off",
+        category: "Session",
+        name: "Turn Sandbox Off for This Session\u{2026}",
+        action: None,
+        available: |shell, cx| shell.sandbox_turns(false, cx),
+        run: |shell, window, cx| {
+            if let Some(id) = shell.agents.read(cx).selected_id().cloned() {
+                shell.ask_sandbox_off(&id, window, cx);
+            }
+        },
+    },
+    PaletteCommand {
+        id: "session.sandbox_on",
+        category: "Session",
+        name: "Turn Sandbox On",
+        action: None,
+        available: |shell, cx| shell.sandbox_turns(true, cx),
+        run: |shell, window, cx| {
+            if let Some(id) = shell.agents.read(cx).selected_id().cloned() {
+                shell.turn_sandbox_on(&id, window, cx);
+            }
+        },
+    },
+    PaletteCommand {
         id: "agent.log_in",
         category: "Agent",
         name: "Log In to Agent\u{2026}",

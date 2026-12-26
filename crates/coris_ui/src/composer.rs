@@ -362,6 +362,8 @@ pub enum ComposerMenu {
     Plus,
     /// The folders the session works in (`085`).
     Folders,
+    /// What the sandbox of the session's commands means (`092`).
+    Sandbox,
     /// The MCP servers popover of `/mcp` (`052`).
     Mcp,
     /// The agent control's menu: another agent takes the draft to a New
@@ -869,19 +871,22 @@ pub fn styled_input(input: Textarea, chat_font_size: f32) -> Textarea {
         ))
 }
 
+/// The open popup, the running sub-agents, the Context popover's data, and
+/// what `/mcp`, background tasks, the session's folders and its sandbox add.
+type Parts<'a> = (
+    Option<ComposerMenu>,
+    &'a [crate::subagents::Subagent],
+    Option<crate::context_panel::PopoverData>,
+    McpParts,
+    TaskParts,
+    FolderParts,
+    Option<gpui_kit::AnyElement>,
+);
+
 pub fn render(
     info: &SessionInfo,
     input: &Entity<TextareaState>,
-    // The open popup, the running sub-agents, the Context popover's data,
-    // and what `/mcp`, background tasks and the session's folders add.
-    (menu, subagents, context, mcp, tasks, folders): (
-        Option<ComposerMenu>,
-        &[crate::subagents::Subagent],
-        Option<crate::context_panel::PopoverData>,
-        McpParts,
-        TaskParts,
-        FolderParts,
-    ),
+    (menu, subagents, context, mcp, tasks, folders, sandbox): Parts,
     (pick, scroll): (usize, &gpui_kit::ScrollHandle),
     (mention, gone): (Option<&crate::mention_menu::MentionMenu>, &BTreeSet<String>),
     // Whether it is a side chat, `chat.font_size`, the agent menu's rows
@@ -1370,6 +1375,7 @@ pub fn render(
                                     .test_support(),
                             )
                         })
+                        .children(sandbox.filter(|_| !side))
                         .children(mode_control.filter(|_| !side))
                         .children(cache_clock.filter(|_| !side))
                         .children(ring.filter(|_| !side))
@@ -2660,6 +2666,10 @@ impl Shell {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
+        if self.sandbox_before_mode(id, mode, window, cx) {
+            self.close_composer_menu(id, cx);
+            return;
+        }
         let found = self.agents.update(cx, |a, cx| {
             let s = a.session_mut(id)?;
             s.menu = None;

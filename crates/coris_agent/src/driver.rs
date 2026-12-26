@@ -1403,6 +1403,8 @@ struct Session {
     /// A mode chosen while the session was still opening, sent once it is
     /// open.
     queued_mode: Option<String>,
+    /// What to say once it is open: Coris had to take another mode.
+    other_mode: Option<String>,
     /// The agent's options as last reported.
     config: Vec<ConfigChoice>,
     /// Choices for them not yet sent, and the one the agent has not answered
@@ -2377,6 +2379,7 @@ impl Driver {
                 compaction_after: None,
                 cost_before: None,
                 queued_mode: None,
+                other_mode: None,
                 config: Vec::new(),
                 choices: Vec::new(),
                 choosing: false,
@@ -2563,6 +2566,26 @@ impl Driver {
         (mode != now).then_some(mode)
     }
 
+    /// The line that says so, when the user did not choose it themselves and
+    /// the session was not in it before.
+    fn other_mode(&self, id: &SessionId, mode: &str, opened: Option<&Opened>) -> Option<String> {
+        let session = self.sessions.get(id).filter(|s| !s.read_only && !s.draft)?;
+        let on = self.mcp.get(id)?.sandbox.wanted == Wanted::On;
+        if !on || session.modes.current.as_deref() == Some(mode) {
+            return None;
+        }
+        let modes = opened?.modes.as_ref()?;
+        let name = |id: &str| {
+            let found = modes.available.iter().find(|m| m.id == id);
+            found.map_or_else(|| id.to_owned(), |m| m.name.clone())
+        };
+        Some(format!(
+            "Opened in {}, not {}: commands ask before they leave the sandbox.",
+            name(mode),
+            name(modes.current.as_deref()?)
+        ))
+    }
+
     fn opened(&mut self, id: SessionId, how: OpenHow, result: Result<Opened, AcpError>) {
         if result.as_ref().is_err_and(|e| e.closed) {
             // The crash handling fails the session.
@@ -2574,6 +2597,10 @@ impl Driver {
             Some((mode, self.conn.set_mode(&o.session_id, mode.to_owned())))
         });
         if let Some((mode, set)) = mode {
+            let told = self.other_mode(&id, mode, result.as_ref().ok());
+            if let Some(session) = self.sessions.get_mut(&id) {
+                session.other_mode = told;
+            }
             self.pending.push(
                 set.map(move |set| Done::Opened {
                     session: id,
@@ -2660,7 +2687,12 @@ impl Driver {
                 };
                 // Choices made while opening, after the agent's own state.
                 let mode = session.queued_mode.take();
-                if session.queued_prompt.is_none() || session.choices.is_empty() {
+                let told = session.other_mode.take().filter(|_| mode.is_none());
+                let waits = session.queued_prompt.is_some() && !session.choices.is_empty();
+                if let Some(text) = told {
+                    self.apply(&id, Update::Notice(Notice::Mode(text)));
+                }
+                if !waits {
                     self.set_state(&id, SessionState::Idle);
                 }
                 if let Some(mode) = mode {
@@ -4739,9 +4771,9 @@ impl Driver {
             (PermissionKind::Command, Some(wish)) => wish.reach(&self.agent, &asked),
             _ => Reach::Open,
         };
-        // A yes to leave is for this once, and an address is not kept in the
-        // agent's own settings (`092` R5).
-        if reach == Reach::Leaves || asked.address {
+        // A yes to leave, or to a command with addresses, is for this once,
+        // and an address is not kept in the agent's own settings (`092` R5).
+        if reach == Reach::Leaves || asked.address || !asked.hosts.is_empty() {
             options.retain(|o| {
                 matches!(
                     o.kind,
@@ -4805,6 +4837,7 @@ impl Driver {
             reason,
             reach,
             hosts: asked.hosts.clone(),
+            says: asked.says.clone(),
         };
         // A side chat edits nothing and runs nothing (`029` R3), and a tool
         // turned off in Settings is not run (`051` FR-011): refused before

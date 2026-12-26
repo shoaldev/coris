@@ -124,6 +124,8 @@ struct Row {
     /// A message waits for the user's answer about what its folder brings
     /// (`091`).
     review: bool,
+    /// It waits for its sandbox to work (`092`).
+    sandbox: bool,
     /// "1 hook, 1 server": what the user declined and it works without.
     without: Option<String>,
     /// The oldest request that waits is a question, not a permission.
@@ -222,6 +224,7 @@ pub fn render(shell: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                         + usize::from(agents.waiting_call(&s.info.id).is_some()),
                     pull_waits: s.pull_waits,
                     review: s.waits_for_review(),
+                    sandbox: s.waits_for_review() && agents.sandbox_holds_back(&s.info.id),
                     without: (s.brought()).filter(|b| !b.asks).map(|b| b.counts.clone()),
                     asks: match (s.pending_request(), s.pending_question()) {
                         (Some(p), Some(q)) => q.id < p.id,
@@ -571,7 +574,10 @@ fn header_counts(shell: &Shell, cx: &mut Context<Shell>) -> Vec<AnyElement> {
             let call = agents.waiting_call(&s.info.id).is_some();
             let why = match (questions, s.conversation.pending_permissions()) {
                 _ if s.waits_for_review() && asked == 0 && !call => {
-                    "what its folder brings".to_owned()
+                    match agents.sandbox_holds_back(&s.info.id) {
+                        true => "its sandbox".to_owned(),
+                        false => "what its folder brings".to_owned(),
+                    }
                 }
                 _ if s.pull_waits && asked == 0 && !call => "its pull request".to_owned(),
                 (0, _) => approval.to_owned(),
@@ -1264,7 +1270,10 @@ fn state(session: &Row) -> AnyElement {
             .h(theme::room(theme::STATE_CHIP_HEIGHT, theme::TEXT_BASE))
             .border_color(color(theme::APPROVAL_BORDER))
             .text_color(color(theme::AGENT))
-            .child("Review")
+            .child(match session.sandbox {
+                true => "Sandbox",
+                false => "Review",
+            })
             .test_support()
             .into_any_element();
     }

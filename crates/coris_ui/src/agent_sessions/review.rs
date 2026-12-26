@@ -244,6 +244,11 @@ impl AgentSessions {
         Some(look)
     }
 
+    /// What the session would be opened with now, for its commands (`092`).
+    pub(super) fn wish_next(&self, id: &SessionId) -> Option<Wish> {
+        Some(self.look_of(id)?.opened.wish)
+    }
+
     /// Whether what `folder` brings may count for `agent_id`, in `dir`.
     pub(super) fn may_bring(&self, agent_id: &str, folder: &Path, dir: &Path) -> bool {
         let place = Place {
@@ -529,6 +534,11 @@ impl SessionView {
     /// Whether a message waits for the user's answer.
     pub fn waits_for_review(&self) -> bool {
         self.asked.is_some()
+    }
+
+    /// The user's messages that wait, oldest first.
+    pub(crate) fn held(&self) -> &[OutgoingMessage] {
+        self.asked.as_ref().map_or(&[], |a| &a.held)
     }
 
     /// What of its folders does not count, if anything. A session in a

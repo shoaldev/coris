@@ -104,6 +104,12 @@
 //! and `docs` is the hover of a name on line 11. `renamed`
 //! writes the file: give it a copy.
 //!
+//! `sandbox[=off|missing|leave|address|hosts|lines|settings]` is a session of
+//! Claude Code with its sandbox on, as `Sandbox.dc.html` draws it (`092`):
+//! the popover of the mark, the question before it goes off, the bar while it
+//! cannot start, the requests, the lines in the chat and the section in
+//! Settings.
+//!
 //! `formatter=<ask|later|failed|on|off>:<file>` saves `<file>` in a trusted
 //! folder that brings a formatter, as `ProjectFormatter.dc.html` draws it
 //! (`086`): the question, the one about a configuration that is not
@@ -736,6 +742,7 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
             | "split"
             | "after-turn"
             | "brings"
+            | "sandbox"
             | "pull"
             | "diagrams"
             | "tasks-running"
@@ -768,6 +775,12 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
                 script.to_file(&file).expect("the script is written");
                 file.display().to_string()
             }
+            "sandbox" => {
+                let file = user_dir.join("sandbox.json");
+                let script = sandbox_script(query);
+                script.to_file(&file).expect("the script is written");
+                file.display().to_string()
+            }
             _ => "demo".to_owned(),
         };
         let servers = match (view, query) {
@@ -786,7 +799,7 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
         if view == "after-turn" {
             agents = serde_json::json!({ "fake": agent("Claude Code", script.clone()) });
         }
-        if view == "brings" {
+        if matches!(view, "brings" | "sandbox") {
             agents = serde_json::json!({ "claude-code": agent("Claude Code", script.clone()) });
         }
         if view == "sessions" {
@@ -811,6 +824,7 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
                 "agents": agents,
                 "mcp": { "servers": servers },
                 "sessions": sessions,
+                "permissions": { "sandbox": view == "sandbox" },
             })
             .to_string(),
         )
@@ -2012,6 +2026,9 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
     if view == "brings" {
         sample_brings(&mut cx, window.into(), &shell, query, folder);
     }
+    if view == "sandbox" {
+        sample_sandbox(&mut cx, window.into(), &shell, query, folder);
+    }
     if view == "pull" {
         sample_pull(&mut cx, window.into(), &shell, query, folder);
     }
@@ -2174,6 +2191,9 @@ fn sample_plan(
             ],
             state: PermissionState::Pending,
             reason: None,
+            reach: coris_agent::sandbox::Reach::Open,
+            hosts: Vec::new(),
+            says: None,
         },
         text: text.into(),
     };
@@ -3218,6 +3238,154 @@ fn sample_brings(
         "bar" => act(cx, &answer(crate::folder_contents::ask::Pick::Cancel)),
         "without" => act(cx, &answer(crate::folder_contents::ask::Pick::Without)),
         _ => {}
+    }
+}
+
+/// What the agent does in the sandbox (`092`).
+fn sandbox_script(query: &str) -> coris_agent::testing::Script {
+    use coris_agent::testing::{Script, Step};
+    use coris_agent::{ToolKind, ToolStatus};
+    let run = |command: &str, status, output: &[&str]| {
+        Step::tool(command, ToolKind::Run, command, status)
+            .command(command)
+            .output(output)
+    };
+    let steps = match query {
+        "leave" => {
+            vec![
+                Step::ask_command("t", "docker compose up -d db").input(serde_json::json!({
+                "command": "docker compose up -d db", "dangerouslyDisableSandbox": true,
+                "description": "Docker's socket is not reachable from the sandbox." })),
+            ]
+        }
+        "address" => vec![
+            run("npm install", ToolStatus::Running, &[]),
+            Step::ask_titled("n", "address").input(serde_json::json!({
+                "host": "registry.npmjs.org.packages.mirror-eu-west-1.example-pay.com" })),
+        ],
+        "hosts" => vec![Step::ask_command("t", "curl").input(serde_json::json!({
+            "command": "curl -fsS https://api.example-pay.com/health",
+            "allowed_domains": ["api.example-pay.com", "cdn.example\u{200b}-pay.com"] }))],
+        "lines" => vec![
+            Step::ask_command("docker", "docker compose up -d db").input(serde_json::json!({
+                "command": "docker compose up -d db", "dangerouslyDisableSandbox": true })),
+            run(
+                "node fetch-rates.js",
+                ToolStatus::Failed,
+                &[
+                    "<sandbox_violations>network-outbound rates.example-pay.com:443</sandbox_violations>",
+                ],
+            ),
+            run(
+                "cargo install sqlx-cli",
+                ToolStatus::Failed,
+                &["error: Operation not permitted (os error 1)"],
+            ),
+        ],
+        _ => vec![Step::say("", &["The tests pass."])],
+    };
+    let mut script = Script::new()
+        .supports_load(true, Vec::new())
+        .on_prompt("*", steps);
+    script.resume = true;
+    script
+}
+
+fn sample_sandbox(
+    cx: &mut VisualTestAppContext,
+    window: gpui_kit::AnyWindowHandle,
+    shell: &gpui_kit::Entity<Shell>,
+    query: &str,
+    folder: &Path,
+) {
+    let folder = folder.canonicalize().expect("the folder exists");
+    let act =
+        |cx: &mut VisualTestAppContext,
+         f: &dyn Fn(&mut Shell, &mut gpui_kit::Window, &mut gpui_kit::Context<Shell>)| {
+            cx.update_window(window, |_, window, cx| {
+                shell.update(cx, |shell, cx| f(shell, window, cx))
+            })
+            .expect("the window is open");
+            for _ in 0..20 {
+                cx.run_until_parked();
+                cx.advance_clock(std::time::Duration::from_millis(100));
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+    if matches!(query, "missing" | "settings") {
+        act(cx, &|shell, _, cx| {
+            let what = "bubblewrap and socat are missing".to_owned();
+            let found = [("claude-code", Some(what))].into();
+            shell
+                .agents
+                .update(cx, |a, cx| a.sandboxes_found(found, cx));
+        });
+    }
+    if query == "settings" {
+        return act(cx, &|shell, window, cx| {
+            shell.open_settings(cx);
+            let section = crate::settings_view::SettingsSection::Permissions;
+            shell.select_settings_section(section, window, cx);
+        });
+    }
+    act(cx, &|shell, window, cx| {
+        let trusted = shell.state.set_trusted(&folder, true);
+        trusted.expect("it is trusted");
+        shell.refresh_policies(cx);
+        let composer = shell.new_composer("Claude Code", window, cx);
+        let start = crate::agent_sessions::StartSession {
+            agent_id: "claude-code".into(),
+            folder: folder.clone(),
+            workdir: coris_agent::SessionWorkdir::Project(folder.clone()),
+            run_mode: coris_agent::RunMode::Chat,
+            task: "Run the tests and fix what fails.".into(),
+            attachments: Vec::new(),
+            setup: None,
+            attempt: None,
+            choices: Vec::new(),
+            folders: Vec::new(),
+            part: None,
+        };
+        let agents = shell.agents.clone();
+        let started = agents.update(cx, |a, cx| a.start(start, composer, cx));
+        started.expect("the fake agent starts");
+    });
+    let id = shell.read_with(cx, |shell, cx| {
+        shell
+            .agents
+            .read(cx)
+            .selected_id()
+            .cloned()
+            .expect("it is in front")
+    });
+    act(cx, &|shell, window, cx| match query {
+        "" => {
+            let menu = crate::composer::ComposerMenu::Sandbox;
+            shell.toggle_composer_menu(&id, menu, cx)
+        }
+        "off" => shell.ask_sandbox_off(&id, window, cx),
+        "lines" => {
+            let agents = shell.agents.read(cx);
+            let session = agents.session(&id).expect("it is there");
+            if let Some(request) = session.pending_request() {
+                agents.decide(&id, request.id, &request.options[0].id);
+            }
+        }
+        _ => {}
+    });
+    if query == "lines" {
+        act(cx, &|shell, _, cx| {
+            let agents = shell.agents.read(cx);
+            let session = agents.session(&id).expect("it is there");
+            let entries = session.conversation.entries();
+            let tool = |ix: usize| matches!(entries[ix], coris_agent::Entry::Tool(_));
+            let groups: Vec<_> = (0..entries.len())
+                .filter(|&ix| tool(ix) && (ix == 0 || !tool(ix - 1)))
+                .collect();
+            for ix in groups {
+                shell.toggle_group(&id, ix, cx);
+            }
+        });
     }
 }
 

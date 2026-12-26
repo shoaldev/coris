@@ -326,8 +326,12 @@ fn request_box(
     } else {
         agent.kind.clone()
     };
-    let what = match &request.command {
-        Some(command) => div()
+    // What widens the sandbox shows whole, as in the chat itself (`092`).
+    let ask = crate::sandbox_view::ask(request, &[]);
+    let words = ask.as_ref().map(|a| (a.allow, a.warns.is_none()));
+    let what = match (ask, &request.command) {
+        (Some(ask), _) => div().child(crate::sandbox_view::ask_body(ix, ask, &who, mono)),
+        (None, Some(command)) => div()
             .flex()
             .flex_wrap()
             .gap(size(theme::SPACE_4))
@@ -339,12 +343,17 @@ fn request_box(
                     .text_color(color(theme::WARNING))
                     .child(command.lines().next().unwrap_or_default().to_owned()),
             ),
-        None => div().child(format!("{who}: {}", request.title)),
+        (None, None) => div().child(format!("{who}: {}", request.title)),
     };
     let allow = request.options.iter().find(|o| o.kind.allows()).cloned();
     let deny = request.options.iter().find(|o| !o.kind.allows()).cloned();
     let answer = |option: coris_agent::PermissionOption, primary: bool, name: &str| {
         let (sid, request) = (sid.clone(), request.id);
+        let label = match primary {
+            true => words.map_or("Allow once", |(allow, _)| allow),
+            false => "Deny",
+        };
+        let primary = primary && words.is_none_or(|(_, stands_out)| stands_out);
         div()
             .id(SharedString::from(format!("subagent-{name}-{ix}")))
             .px(size(theme::SPACE_10))
@@ -362,7 +371,7 @@ fn request_box(
                     .border_color(color(theme::BORDER_STRONG))
                     .text_color(color(theme::FOREGROUND))
             })
-            .child(if primary { "Allow once" } else { "Deny" })
+            .child(label)
             .on_click(act(shell, move |this, _, cx| {
                 this.agents.read(cx).decide(&sid, request, &option.id);
             }))

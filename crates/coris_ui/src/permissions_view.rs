@@ -9,22 +9,24 @@ use std::path::{Path, PathBuf};
 
 use coris_agent::permissions::{
     Action, LayerSource, Level, Mode, PermissionLayer, PermissionValues, Policy, Rule, RuleKind,
-    always_rules, may_loosen,
+    SandboxedCommands, always_rules, may_loosen,
 };
+use coris_agent::sandbox;
 use coris_settings::{Scope, SettingsScope};
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, AppContext as _, ClickEvent, Context, Entity, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
-    TestSupportExt as _, Window, div,
+    AnyElement, AppContext as _, ClickEvent, Context, Entity, FocusHandle, FontWeight,
+    InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
 };
 use serde_json::{Value, json};
 
 use crate::Shell;
-use crate::general_view::GeneralScope;
+use crate::general_view::{GeneralScope, switch};
 use crate::git_settings_view::caption;
+use crate::icons::{Codicon, codicon};
 use crate::settings_view::short_path;
 use crate::theme::{self, color, size};
 use crate::widgets::{Fonts, chip};
@@ -35,10 +37,17 @@ const RULES_NOTE: &str = "Checked before “Run terminal commands”. The first 
                           Deny before Allow. “Always allow” on a permission request adds a rule \
                           here.";
 
+const SANDBOX: &str = "permissions.sandbox";
+const SANDBOXED_COMMANDS: &str = "permissions.sandboxed_commands";
+/// What the sandbox does not hold (`092` FR-003).
+const NOT_IN_IT: &str = "Not in it: files agents open with their own tools, hooks and MCP servers. \
+                         Commands can read most of your files.";
+
 /// The page's state, kept by the shell.
 #[derive(Default)]
 pub struct PermissionsPage {
     pattern: Option<Entity<InputState>>,
+    sandbox: Option<FocusHandle>,
 }
 
 pub(crate) fn mode_label(mode: Mode) -> &'static str {
@@ -68,6 +77,13 @@ fn action_hint(action: Action) -> Option<&'static str> {
     }
 }
 
+fn sandboxed_label(commands: SandboxedCommands) -> &'static str {
+    match commands {
+        SandboxedCommands::AsRunCommand => "As \u{201c}Run terminal commands\u{201d}",
+        SandboxedCommands::Allow => "Allow",
+    }
+}
+
 fn level_label(level: Level) -> &'static str {
     match level {
         Level::Allow => "Allow",
@@ -88,8 +104,11 @@ fn level_color(level: Level) -> u32 {
 /// they apply at the scope.
 fn saved_as(file: &str, values: &PermissionValues) -> String {
     let mut text = format!(
-        "// {file}\n\"permissions\": {{\n  \"mode\": \"{}\"",
-        values.mode.key()
+        "// {file}\n\"permissions\": {{\n  \"mode\": \"{}\",\n  \"sandbox\": {},\n  \
+         \"sandboxed_commands\": \"{}\"",
+        values.mode.key(),
+        values.sandbox,
+        values.sandboxed_commands.key()
     );
     for action in Action::ALL {
         text.push_str(&format!(
@@ -125,6 +144,7 @@ impl Shell {
     pub(crate) fn init_permissions_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let pattern = cx.new(|cx| InputState::new(window, cx).placeholder("npm run *"));
         self.permissions_page.pattern = Some(pattern);
+        self.permissions_page.sandbox = Some(cx.focus_handle());
     }
 
     pub(crate) fn is_trusted_folder(&self, root: &Path) -> bool {
@@ -443,6 +463,10 @@ impl Shell {
         });
 
         let mode = self.mode_row(values.mode, inherited.as_ref().map(|v| v.mode), cx);
+        let mut wider = layers[..layers.len() - 1].iter();
+        let above = wider.find(|l| l.layer.sandbox == Some(true));
+        let above = above.map(|l| &l.scope);
+        let sandbox = self.sandbox_section(&values, above, inherited.is_some(), cx);
         let mut actions = card();
         let mut sessions = card();
         let (between, own): (Vec<_>, Vec<_>) =
@@ -452,6 +476,10 @@ impl Shell {
                 action,
                 values.level(action),
                 inherited.as_ref().map(|v| v.level(action)),
+                match action {
+                    Action::Network if !values.sandbox => Some("commands reach it without asking"),
+                    _ => action_hint(action),
+                },
                 i == 0,
                 cx,
             ));
@@ -461,6 +489,7 @@ impl Shell {
                 action,
                 values.level(action),
                 inherited.as_ref().map(|v| v.level(action)),
+                action_hint(action),
                 i == 0,
                 cx,
             ));
@@ -472,6 +501,7 @@ impl Shell {
             .flex_col()
             .gap(size(theme::GENERAL_GAP))
             .child(mode)
+            .child(sandbox)
             .child(section(
                 "ACTIONS",
                 actions.id("perm-actions").test_support(),
@@ -646,7 +676,198 @@ impl Shell {
                     ),
             )
             .children(reset.map(|key| self.reset_chip("perm-reset-mode", key, cx)))
-            .child(self.permission_segments(key, options, cx))
+            .child(self.permission_segments(key, options, false, cx))
+            .test_support()
+            .into_any_element()
+    }
+
+    /// SANDBOX (`092`): `above` is the wider scope that has it on, which
+    /// a project cannot turn off, `no_allow` whether this scope may only tighten.
+    fn sandbox_section(
+        &self,
+        values: &PermissionValues,
+        above: Option<&GeneralScope>,
+        no_allow: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let user = self.general.scope == GeneralScope::User;
+        let available = sandbox::has_one("claude-code");
+        let on = values.sandbox && available;
+        let (here, from, reset) = self.marks(SANDBOX);
+        let hint = match () {
+            () if !available => "Not available on this system",
+            () => match above {
+                Some(GeneralScope::User) => "On in User. A project can turn it on, not off.",
+                Some(_) => "On in Workspace. A project can turn it on, not off.",
+                None => {
+                    "Commands can write only in the session's folders, and reach only addresses \
+                     you allow."
+                }
+            },
+        };
+        let enabled = available && above.is_none();
+        let toggle = switch("perm-sandbox-switch".to_owned(), on)
+            .role(gpui_kit::Role::Switch)
+            .aria_label("Sandbox")
+            .aria_toggled(match on {
+                true => gpui_kit::Toggled::True,
+                false => gpui_kit::Toggled::False,
+            })
+            .map(|s| match enabled {
+                true => s
+                    .when_some(self.permissions_page.sandbox.as_ref(), |s, focus| {
+                        s.track_focus(&focus.clone().tab_stop(true))
+                    })
+                    .border_1()
+                    .border_color(gpui_kit::transparent_black())
+                    .focus_visible(|s| s.border_color(color(theme::PRIMARY)))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        match on && !user {
+                            // Only the user may write that it is off.
+                            true => this.reset_general(SANDBOX, window, cx),
+                            false => this.write_general(SANDBOX, Value::Bool(!on), window, cx),
+                        }
+                    })),
+                false => s
+                    .aria_description("disabled")
+                    .opacity(theme::GENERAL_LOCKED_OPACITY),
+            })
+            .test_support();
+        let row = div()
+            .id("perm-sandbox")
+            .relative()
+            .flex()
+            .items_center()
+            .gap(size(theme::SPACE_12))
+            .py(size(theme::SPACE_8))
+            .pl(size(theme::SPACE_14))
+            .pr(size(theme::SPACE_12))
+            .children(
+                here.then(|| dot("perm-dot-sandbox", theme::GENERAL_DOT_LEFT, theme::SPACE_14)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .gap(size(theme::SPACE_6))
+                            .text_color(color(match available {
+                                true => theme::FOREGROUND_BRIGHT,
+                                false => theme::SUBTLE,
+                            }))
+                            .child("Sandbox")
+                            .children(from.map(|t| from_label("perm-from-sandbox", t))),
+                    )
+                    .child(
+                        div()
+                            .id("perm-sandbox-hint")
+                            .text_size(theme::text(theme::TEXT_SM))
+                            .text_color(color(theme::MUTED))
+                            .aria_label(hint)
+                            .child(hint)
+                            .test_support(),
+                    ),
+            )
+            .children(
+                reset
+                    .filter(|_| user || on)
+                    .map(|key| self.reset_chip("perm-reset-sandbox", key, cx)),
+            )
+            .child(toggle)
+            .test_support();
+        let missing = match on {
+            true => ["claude-code", "codex"]
+                .into_iter()
+                .find_map(|a| self.agents.read(cx).sandbox_missing(a))
+                .map(str::to_owned),
+            false => None,
+        };
+        let card = card()
+            .id("perm-sandbox-card")
+            .child(row)
+            .children(missing.map(|m| missing_row(&m, cx)))
+            .child(self.sandboxed_row(values.sandboxed_commands, on, no_allow, cx))
+            .test_support();
+        let note = div()
+            .id("perm-sandbox-note")
+            .text_size(theme::text(theme::TEXT_SM))
+            .text_color(color(theme::MUTED))
+            .aria_label(NOT_IN_IT)
+            .child(NOT_IN_IT)
+            .test_support();
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(size(theme::GENERAL_CAPTION_GAP))
+            .child(card)
+            .child(note);
+        section("SANDBOX", body).into_any_element()
+    }
+
+    /// Whether commands in the sandbox still ask; dim while it is off.
+    fn sandboxed_row(
+        &self,
+        now: SandboxedCommands,
+        on: bool,
+        no_allow: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        const NAME: &str = "Commands in the sandbox";
+        let (here, from, reset) = self.marks(SANDBOXED_COMMANDS);
+        let options = SandboxedCommands::ALL.map(|c| Segment {
+            id: format!("perm-sandboxed-{}", c.key()),
+            text: sandboxed_label(c),
+            active: c == now,
+            text_color: match c {
+                SandboxedCommands::AsRunCommand => theme::FOREGROUND_BRIGHT,
+                SandboxedCommands::Allow => theme::SUCCESS,
+            },
+            disabled: no_allow && c == SandboxedCommands::Allow,
+            value: Value::String(c.key().to_owned()),
+        });
+        div()
+            .id("perm-sandboxed")
+            .relative()
+            .h(size(theme::PERM_ACTION_ROW_HEIGHT))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .gap(size(theme::SPACE_12))
+            .pl(size(theme::SPACE_14))
+            .pr(size(theme::SPACE_12))
+            .border_t_1()
+            .border_color(color(theme::BORDER))
+            .when(!on, |r| {
+                r.opacity(theme::GENERAL_LOCKED_OPACITY)
+                    .aria_description("disabled")
+            })
+            .children(here.then(|| {
+                dot(
+                    "perm-dot-sandboxed",
+                    theme::GENERAL_DOT_LEFT,
+                    (theme::PERM_ACTION_ROW_HEIGHT - theme::GENERAL_DOT) / 2.,
+                )
+            }))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_baseline()
+                    .gap(size(theme::SPACE_6))
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_color(color(theme::FOREGROUND_BRIGHT))
+                    .child(NAME)
+                    .children(from.map(|t| from_label("perm-from-sandboxed", t))),
+            )
+            .children(reset.map(|key| self.reset_chip("perm-reset-sandboxed", key, cx)))
+            .child(self.permission_segments(SANDBOXED_COMMANDS, options.into(), !on, cx))
+            .aria_label(NAME)
             .test_support()
             .into_any_element()
     }
@@ -656,6 +877,7 @@ impl Shell {
         action: Action,
         level: Level,
         inherited: Option<Level>,
+        hint: Option<&'static str>,
         first: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -707,18 +929,21 @@ impl Shell {
                             .text_color(color(theme::FOREGROUND_BRIGHT))
                             .child(action.label()),
                     )
-                    .children(action_hint(action).map(|hint| {
+                    .children(hint.map(|hint| {
                         div()
+                            .id(SharedString::from(format!("perm-hint-{}", action.key())))
+                            .aria_label(hint)
                             .text_size(theme::text(theme::TEXT_SM))
                             .text_color(color(theme::MUTED))
                             .child(hint)
+                            .test_support()
                     }))
                     .children(from.map(|t| from_label(format!("perm-from-{}", action.key()), t))),
             )
             .children(
                 reset.map(|key| self.reset_chip(format!("perm-reset-{}", action.key()), key, cx)),
             )
-            .child(self.permission_segments(key, options, cx))
+            .child(self.permission_segments(key, options, false, cx))
             .aria_label(action.label())
             .test_support()
             .into_any_element()
@@ -742,10 +967,12 @@ impl Shell {
             .into_any_element()
     }
 
+    /// `off`: they are shown and do nothing.
     fn permission_segments(
         &self,
         key: &'static str,
         options: Vec<Segment>,
+        off: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         div()
@@ -787,7 +1014,7 @@ impl Shell {
                     .aria_label(text)
                     .aria_selected(active)
                     .child(text)
-                    .when(!active && !disabled, |s| {
+                    .when(!active && !disabled && !off, |s| {
                         s.cursor_pointer().on_click(cx.listener(
                             move |this, _: &ClickEvent, window, cx| {
                                 this.write_general(key, value.clone(), window, cx)
@@ -1129,6 +1356,60 @@ fn scope_name(scope: &GeneralScope, shell: &Shell) -> String {
     }
 }
 
+/// What the sandbox needs here, and how to look again.
+fn missing_row(missing: &str, cx: &mut Context<Shell>) -> AnyElement {
+    let text = match sandbox::not_installed(missing) {
+        Some(packages) => format!("Needs {packages}."),
+        None => format!("It cannot start: {missing}."),
+    };
+    let line = sandbox::install_line(missing);
+    div()
+        .id("perm-sandbox-missing")
+        .role(gpui_kit::Role::Status)
+        .aria_label(text.clone())
+        .flex()
+        .items_start()
+        .gap(size(theme::SPACE_8))
+        .py(size(theme::SPACE_8))
+        .px(size(theme::SPACE_14))
+        .border_t_1()
+        .border_color(color(theme::BORDER))
+        .text_size(theme::text(theme::TEXT_SM))
+        .child(codicon(
+            Codicon::Error,
+            theme::ICON_SIZE_SMALL,
+            theme::DANGER,
+        ))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(text)
+                .children(line.map(|line| {
+                    div()
+                        .id("perm-sandbox-install")
+                        .font_family(Fonts::mono(cx))
+                        .text_size(theme::code(theme::TEXT_SM))
+                        .text_color(color(theme::FOREGROUND_BRIGHT))
+                        .aria_label(line.clone())
+                        .child(line)
+                        .test_support()
+                })),
+        )
+        .child(
+            crate::chat::link("perm-sandbox-retry".into(), "Try Again")
+                .role(gpui_kit::Role::Button)
+                .tab_index(0)
+                .flex_shrink_0()
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.agents.update(cx, |a, cx| a.check_sandboxes(cx))
+                }))
+                .test_support(),
+        )
+        .test_support()
+        .into_any_element()
+}
+
 fn card() -> gpui_kit::Div {
     div()
         .flex()
@@ -1301,6 +1582,8 @@ mod tests {
             assert!(!present(cx, o.window, &format!("perm-action-{key}-allow")));
             assert!(present(cx, o.window, &format!("perm-action-{key}-ask")));
         }
+        let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(-2000.)));
+        with(cx, o.window, |w, cx| w.scroll("perm-page", down, cx));
         click(cx, o.window, "perm-action-session_message-deny");
         assert!(read(&user_file(&o)).contains("\"session_message\": \"deny\""));
         let policy = policy_of(cx, &o);
@@ -1363,6 +1646,108 @@ mod tests {
         assert_eq!(label(cx, o.window, "perm-rule-0-remove"), "Set in User");
         click(cx, o.window, "perm-rule-0-remove");
         assert!(read(&user_file(&o)).contains("cargo test"));
+    }
+
+    /// `092` US1.1, US2.4: a project turns the sandbox on, never off.
+    #[gpui_kit::test]
+    fn a_project_may_turn_the_sandbox_on_only(cx: &mut TestAppContext) {
+        let o = open_two(cx, "", json!({}), "");
+        open_page(cx, &o);
+        let open = "commands reach it without asking";
+        let switch = "perm-sandbox-switch";
+        let policy = |cx: &mut TestAppContext| policy_of(cx, &o).values.sandbox;
+        assert!(!policy(cx));
+        assert_eq!(label(cx, o.window, "perm-hint-network"), open);
+
+        click(cx, o.window, "general-scope-workspace");
+        click(cx, o.window, switch);
+        assert!(read(&workspace_file(&o)).contains("\"sandbox\": true"));
+        assert!(policy_of(cx, &o).values.sandbox);
+        assert_ne!(label(cx, o.window, "perm-hint-network"), open);
+        // At a folder it is held by what is above.
+        click(cx, o.window, "general-scope-folder-0");
+        let above = "On in Workspace. A project can turn it on, not off.";
+        assert_eq!(label(cx, o.window, "perm-sandbox-hint"), above);
+        click(cx, o.window, switch);
+        assert!(policy_of(cx, &o).values.sandbox);
+        // Off here takes the value away: a project never writes "off".
+        click(cx, o.window, "general-scope-workspace");
+        click(cx, o.window, switch);
+        assert!(!read(&workspace_file(&o)).contains("sandbox"));
+        assert!(!policy_of(cx, &o).values.sandbox);
+
+        click(cx, o.window, "general-scope-user");
+        click(cx, o.window, switch);
+        assert!(read(&user_file(&o)).contains("\"sandbox\": true"));
+        assert!(label(cx, o.window, "perm-saved-as").contains("\"sandbox\": true"));
+        click(cx, o.window, "general-scope-workspace");
+        let above = "On in User. A project can turn it on, not off.";
+        assert_eq!(label(cx, o.window, "perm-sandbox-hint"), above);
+        click(cx, o.window, switch);
+        assert!(!read(&workspace_file(&o)).contains("sandbox"));
+        click(cx, o.window, "general-scope-user");
+        click(cx, o.window, switch);
+        assert!(read(&user_file(&o)).contains("\"sandbox\": false"));
+        assert!(!policy(cx));
+    }
+
+    /// `092` US4: only the user lets commands in the sandbox run unasked.
+    #[gpui_kit::test]
+    fn commands_in_the_sandbox_are_allowed_by_the_user_only(cx: &mut TestAppContext) {
+        let o = open_two(cx, "", json!({}), "");
+        open_page(cx, &o);
+        let allow = "perm-sandboxed-allow";
+        let values = |cx: &mut TestAppContext| policy_of(cx, &o).values.sandboxed_commands;
+        // Without the sandbox there is nothing to allow.
+        click(cx, o.window, allow);
+        assert_eq!(values(cx), SandboxedCommands::AsRunCommand);
+        click(cx, o.window, "perm-sandbox-switch");
+        click(cx, o.window, "general-scope-workspace");
+        click(cx, o.window, allow);
+        assert!(!read(&workspace_file(&o)).contains("sandboxed"));
+        click(cx, o.window, "general-scope-user");
+        click(cx, o.window, allow);
+        assert_eq!(values(cx), SandboxedCommands::Allow);
+        assert!(read(&user_file(&o)).contains("\"sandboxed_commands\": \"allow\""));
+        // A project may ask for the question again.
+        click(cx, o.window, "general-scope-workspace");
+        click(cx, o.window, "perm-sandboxed-as_run_command");
+        assert_eq!(values(cx), SandboxedCommands::AsRunCommand);
+    }
+
+    /// `092` US5.1: what is missing shows while the sandbox is on, and the
+    /// switch works with the keyboard.
+    #[gpui_kit::test]
+    fn the_sandbox_says_what_it_needs(cx: &mut TestAppContext) {
+        let o = open_two(cx, "", json!({}), "");
+        open_page(cx, &o);
+        let missing = |cx: &mut TestAppContext, text: Option<&str>| {
+            let found = [("claude-code", text.map(str::to_owned))].into();
+            let agents = cx.update(|cx| o.shell.read(cx).agents.clone());
+            cx.update(|cx| agents.update(cx, |a, cx| a.sandboxes_found(found, cx)));
+            cx.run_until_parked();
+        };
+        missing(cx, Some("bubblewrap and socat are missing"));
+        assert!(!present(cx, o.window, "perm-sandbox-missing"));
+        let shell = o.shell.clone();
+        with(cx, o.window, |w, cx| {
+            let focus = shell.read(cx).permissions_page.sandbox.clone();
+            focus.unwrap().focus(w, cx);
+            w.press("space", cx);
+        });
+        assert!(policy_of(cx, &o).values.sandbox);
+        let needs = "Needs bubblewrap and socat.";
+        assert_eq!(label(cx, o.window, "perm-sandbox-missing"), needs);
+        let line = "sudo apt install bubblewrap socat";
+        assert_eq!(label(cx, o.window, "perm-sandbox-install"), line);
+        assert!(present(cx, o.window, "perm-sandbox-retry"));
+
+        missing(cx, Some("this system does not let bubblewrap run"));
+        let cannot = "It cannot start: this system does not let bubblewrap run.";
+        assert_eq!(label(cx, o.window, "perm-sandbox-missing"), cannot);
+        assert!(!present(cx, o.window, "perm-sandbox-install"));
+        missing(cx, None);
+        assert!(!present(cx, o.window, "perm-sandbox-missing"));
     }
 
     #[gpui_kit::test]

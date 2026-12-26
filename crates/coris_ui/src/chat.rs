@@ -28,7 +28,7 @@ use crate::split::{self, DraggedSession};
 use crate::terminals::TerminalList;
 use crate::theme::{self, color, size};
 use crate::widgets::{Fonts, chip, dot, worktree_icon};
-use crate::{CenterTab, Shell, composer};
+use crate::{CenterTab, Shell, composer, sandbox_view};
 
 /// One editor group's tab bar (`011` US4): which tabs it shows and which
 /// one is active.
@@ -756,6 +756,10 @@ struct Item {
     task: Option<crate::background_tasks::Shown>,
     /// For a user message: what its toolbar offers (`064` FR-004).
     actions: MessageActions,
+    /// For a command: what the sandbox did about it (`092`).
+    sandbox: Option<sandbox_view::CommandLine>,
+    /// For the request that waits: it widens what the sandbox holds.
+    sandbox_ask: Option<sandbox_view::Ask>,
     /// The part of a split its session does (`090`).
     part: Option<coris_agent::split::PartOf>,
     /// The message is being edited in place (`064` US2).
@@ -1169,6 +1173,21 @@ fn chat_view(
         list: tasks_open.then(|| crate::background_tasks::list(&agents, &info.id, &mono, cx)),
     };
     let folders = crate::agent_sessions::folder_parts(agents.read(cx), &info.id, side, cx);
+    let narrow = {
+        let width = f32::from(list_state.viewport_bounds().size.width);
+        width > 0. && width < theme::SANDBOX_NARROW
+    };
+    let (sandbox, sandbox_bars) = match side {
+        true => (None, Vec::new()),
+        false => {
+            let open = menu == Some(composer::ComposerMenu::Sandbox);
+            let agents = agents.read(cx);
+            (
+                sandbox_view::mark(agents, &info, open, narrow, cx),
+                sandbox_view::bars(agents, &info, cx),
+            )
+        }
+    };
     let folders_waiting = (!side)
         .then(|| crate::agent_sessions::folders_waiting_line(agents.read(cx), &info.id, cx))
         .flatten();
@@ -1484,11 +1503,20 @@ fn chat_view(
                 _ => (0, 0),
             };
             let asked = entry.pending_request().map(|r| r.id);
+            let sandbox = match &entry {
+                Entry::Tool(call) => sandbox_view::command_line(a, s, call),
+                _ => None,
+            };
+            let sandbox_ask = entry
+                .pending_request()
+                .and_then(|r| sandbox_view::ask(r, &sandbox_view::running_commands(s)));
             let task = match &entry {
                 Entry::Tool(call) => crate::background_tasks::card_of(a, s, &call.id),
                 _ => None,
             };
             Some(Item {
+                sandbox,
+                sandbox_ask,
                 plan: crate::plan_card::CardState::of(s, ix, font),
                 plan_menu: asked.is_some() && s.plans.menu == asked,
                 review: crate::review_card::CardState::of(s, ix, window, cx),
@@ -1853,6 +1881,7 @@ fn chat_view(
                 .children(composer::queue(&info, shown_row, &composer, cx))
                 .children(composer::reopen_notice(&info))
                 .children(composer::context_notice(&info, cx))
+                .children(sandbox_bars)
                 .children(brought.map(|b| crate::folder_contents::ask::bar(&info.id, &b, cx)))
                 .children(servers_notice(&agents, &info.id, cx))
                 .children(crate::mcp_popover::mcp_notice_card(&agents, &info.id, cx))
@@ -1868,7 +1897,7 @@ fn chat_view(
                 .child(composer::render(
                     &info,
                     &composer,
-                    (menu, &subagents, context, mcp, tasks, folders),
+                    (menu, &subagents, context, mcp, tasks, folders, sandbox),
                     (pick, &scroll),
                     (mention.as_ref(), &gone),
                     (
@@ -4646,6 +4675,10 @@ fn tool_row(
                 )
                 .child(div().flex_1()),
         })
+        .when(
+            item.sandbox == Some(sandbox_view::CommandLine::Outside),
+            |row| row.child(sandbox_view::outside(ix)),
+        )
         .children(result)
         .when_some(target_path.filter(|p| p.is_file()), |row, path| {
             row.child(
@@ -4672,6 +4705,9 @@ fn tool_row(
         .when(has_body, |r| r.child(chevron(item.expanded)))
         .test_support();
     let mut frame = div().flex().flex_col().child(row);
+    if let Some(sandbox_view::CommandLine::Stopped(stopped)) = &item.sandbox {
+        frame = frame.child(sandbox_view::stopped_line(ix, stopped));
+    }
     if !item.expanded {
         return frame.into_any_element();
     }
@@ -4797,12 +4833,21 @@ fn permission_element(
     }
     let mut buttons = div().flex().flex_wrap().gap(size(theme::SPACE_8));
     let first_allow = request.options.iter().position(|o| o.kind.allows());
+    // For one that widens the sandbox: the label of its yes, and whether that
+    // button stands out (`092`).
+    let ask = item.sandbox_ask.clone();
+    let words = ask.as_ref().map(|a| (a.allow, a.warns.is_none()));
     // One about the plan mode has the buttons and keys of a plan (`069`).
     let about_plan = request.kind == PermissionKind::Plan;
     let options = request.options.iter().filter(|_| !about_plan);
     for (n, option) in options.enumerate() {
         let (sid, request_id, option_id) = (sid.clone(), request.id, option.id.clone());
-        let primary = Some(n) == first_allow;
+        let primary = Some(n) == first_allow && words.is_none_or(|(_, stands_out)| stands_out);
+        let label = match words {
+            Some((allow, _)) if option.kind.allows() => allow.to_owned(),
+            Some(_) => "Deny".to_owned(),
+            None => option.label.clone(),
+        };
         let button = div()
             .id(ElementId::Name(format!("permission-{ix}-{n}").into()))
             .h(size(theme::CONTROL_HEIGHT))
@@ -4827,7 +4872,7 @@ fn permission_element(
                     .text_size(theme::text(theme::TEXT_XS))
                     .child(format!("{}", n + 1)),
             )
-            .child(option.label.clone())
+            .child(label)
             .on_click(act(shell, move |this, _, cx| {
                 this.agents.read(cx).decide(&sid, request_id, &option_id);
             }));
@@ -4870,6 +4915,26 @@ fn permission_element(
         _ => request.title.clone(),
     };
     let detail = request.command.clone().or(file);
+    let body = match ask {
+        Some(ask) => vec![sandbox_view::ask_body(ix, ask, &item.agent, mono)],
+        None => {
+            let detail = detail.map(|text| {
+                div()
+                    .py(size(theme::SPACE_8))
+                    .px(size(theme::SPACE_10))
+                    .rounded(size(theme::RADIUS_BUTTON))
+                    .bg(color(theme::SUNKEN))
+                    .font_family(mono.clone())
+                    .text_size(theme::code(theme::TEXT_BASE))
+                    .child(text)
+                    .into_any_element()
+            });
+            let title = div().font_weight(FontWeight::MEDIUM).child(title);
+            std::iter::once(title.into_any_element())
+                .chain(detail)
+                .collect()
+        }
+    };
     div()
         .id(eid("entry", ix))
         .child(
@@ -4883,17 +4948,7 @@ fn permission_element(
                 .border_color(color(theme::APPROVAL_BORDER))
                 .rounded(size(theme::RADIUS_CARD))
                 .bg(color(theme::APPROVAL_BACKGROUND))
-                .child(div().font_weight(FontWeight::MEDIUM).child(title))
-                .children(detail.map(|text| {
-                    div()
-                        .py(size(theme::SPACE_8))
-                        .px(size(theme::SPACE_10))
-                        .rounded(size(theme::RADIUS_BUTTON))
-                        .bg(color(theme::SUNKEN))
-                        .font_family(mono.clone())
-                        .text_size(theme::code(theme::TEXT_BASE))
-                        .child(text)
-                }))
+                .children(body)
                 .child(buttons)
                 .test_support(),
         )
@@ -4942,7 +4997,7 @@ fn notice_element(
         Notice::TurnEnded { reason } => {
             line(format!("The turn ended: {reason}")).into_any_element()
         }
-        Notice::Folders(text) => line(text.clone()).into_any_element(),
+        Notice::Folders(text) | Notice::Mode(text) => line(text.clone()).into_any_element(),
         Notice::Unsupported { kind, name } => {
             line(format!("{kind} \u{201c}{name}\u{201d} is not shown")).into_any_element()
         }
@@ -5309,7 +5364,10 @@ impl Shell {
                 return false;
             }
             let option = match key {
-                "enter" => request.options.iter().find(|o| o.kind.allows()),
+                // Where no button stands out, a stray Enter says no yes.
+                "enter" => (request.options.iter())
+                    .find(|o| o.kind.allows())
+                    .filter(|_| sandbox_view::ask(request, &[]).is_none_or(|a| a.warns.is_none())),
                 "escape" => request.options.iter().find(|o| !o.kind.allows()),
                 digit => digit
                     .parse::<usize>()

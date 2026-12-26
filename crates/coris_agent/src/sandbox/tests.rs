@@ -63,6 +63,11 @@ fn where_a_command_runs() {
         assert_eq!(wish(wanted).reach(CLAUDE, &leaves), Reach::Open);
         assert_eq!(wish(wanted).reach(CODEX, &plain), Reach::Open);
     }
+    let says = json!({ "dangerouslyDisableSandbox": true, "description": "It needs\nDocker" });
+    let says = Asked::read(None, Some(&says)).says;
+    assert_eq!(says.as_deref(), Some("It needs Docker"));
+    let inside = json!({ "command": "ls", "description": "Lists" });
+    assert_eq!(Asked::read(None, Some(&inside)).says, None);
     // Which command was left out is not told.
     let excluded = Wish {
         excluded: vec!["docker *".into()],
@@ -76,9 +81,9 @@ fn where_a_command_runs() {
 fn what_an_input_asks_for() {
     let read = |tool, input| Asked::read(tool, Some(&input));
     let address = Asked {
-        leaves: false,
         hosts: vec!["example.com".into()],
         address: true,
+        ..Asked::default()
     };
     let host = json!({ "host": "example.com" });
     assert_eq!(read(Some("SandboxNetworkAccess"), host.clone()), address);
@@ -113,13 +118,16 @@ fn what_keeps_it_from_starting_is_named() {
         std::fs::set_permissions(&file, PermissionsExt::from_mode(0o755)).unwrap();
     };
     let look = |dir: &str| cannot_start(&["bwrap", "socat"], Some(path(dir).as_os_str()));
-    assert_eq!(look("none").unwrap(), "bwrap and socat are missing");
+    assert_eq!(look("none").unwrap(), "bubblewrap and socat are missing");
+    let both = install_line(&look("none").unwrap()).unwrap();
+    assert_eq!(both, "sudo apt install bubblewrap socat");
     program("one", "bwrap", 0);
     assert_eq!(look("one").unwrap(), "socat is missing");
     program("forbidden", "bwrap", 1);
     program("forbidden", "socat", 0);
     let forbidden = look("forbidden").unwrap();
-    assert_eq!(forbidden, "this system does not let bwrap start");
+    assert_eq!(forbidden, "this system does not let bubblewrap run");
+    assert_eq!(install_line(&forbidden), None);
     program("fine", "socat", 0);
     // Any program that works: the test writes none it then runs at once.
     std::os::unix::fs::symlink("/usr/bin/true", path("fine").join("bwrap")).unwrap();

@@ -652,6 +652,12 @@ pub const COMPOSER_MIN_ROWS: usize = 2;
 pub const SIDE_CHAT_WIDTH: f32 = 340.;
 pub const SIDE_CHAT_MIN_WIDTH: f32 = 280.;
 pub const SIDE_CHAT_MAX_WIDTH: f32 = 480.;
+/// The popover of the sandbox's mark, a narrower chat that leaves the mark its
+/// icon, and the addresses of a request before they scroll
+/// (`Sandbox.dc.html`, `092`).
+pub const SANDBOX_POPOVER_WIDTH: f32 = 404.;
+pub const SANDBOX_NARROW: f32 = 480.;
+pub const SANDBOX_HOSTS_HEIGHT: f32 = 120.;
 pub const SIDE_CHAT_HEADER_HEIGHT: Dense = Dense(36., 30.);
 pub const COMPOSER_MAX_SHARE: f32 = 0.35;
 

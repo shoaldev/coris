@@ -3466,6 +3466,17 @@ pub(crate) fn named_text(
     after: &str,
     cx: &App,
 ) -> StyledText {
+    led_text("", before, names, after, cx)
+}
+
+/// [`named_text`] after a word that stands out.
+pub(crate) fn led_text(
+    led: &str,
+    before: &str,
+    names: &[SharedString],
+    after: &str,
+    cx: &App,
+) -> StyledText {
     let fonts = cx.global::<Fonts>();
     let named = names.join(" ");
     // A space after the names, unless there are none or punctuation follows.
@@ -3483,11 +3494,12 @@ pub(crate) fn named_text(
         strikethrough: None,
     };
     let runs = [
+        run(led.len(), &fonts.ui, theme::FOREGROUND_BRIGHT),
         run(before.len(), &fonts.ui, theme::FOREGROUND),
         run(named.len(), &fonts.mono, theme::FOREGROUND_BRIGHT),
         run(joint.len() + after.len(), &fonts.ui, theme::FOREGROUND),
     ];
-    StyledText::new(format!("{before}{named}{joint}{after}"))
+    StyledText::new(format!("{led}{before}{named}{joint}{after}"))
         .with_runs(runs.into_iter().filter(|run| run.len > 0).collect())
 }
 

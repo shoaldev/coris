@@ -454,9 +454,12 @@ impl Shell {
         let mut body = info.title.clone();
         if let Some(request) = request.filter(|_| !plan) {
             // One line of what it wants, never output or file text (FR-014).
-            let wants = match &request.command {
-                Some(command) => format!("wants to run {command}"),
-                None => request.title.clone(),
+            let ask = crate::sandbox_view::ask(request, &[]);
+            let wants = match (ask, &request.command) {
+                (Some(ask), Some(command)) => format!("{} {command}", ask.title),
+                (Some(ask), None) => ask.title,
+                (None, Some(command)) => format!("wants to run {command}"),
+                (None, None) => request.title.clone(),
             };
             let line = wants.lines().next().unwrap_or_default();
             body = format!("{body} \u{b7} {}", truncate_chars(line, NOTICE_LINE_CHARS));
@@ -473,8 +476,10 @@ impl Shell {
         }
         let allow_once = request
             .filter(|r| {
-                // A plan is approved where it can be read (`069` FR-002).
+                // A plan is approved where it can be read (`069` FR-002), and
+                // what widens the sandbox where all of it shows (`092`).
                 r.kind != PermissionKind::Plan
+                    && !r.widens_sandbox()
                     && r.options
                         .iter()
                         .any(|o| o.kind == PermissionOptionKind::AllowOnce)
@@ -512,7 +517,7 @@ impl Shell {
                 let option = agents
                     .session(&id)
                     .and_then(|s| s.conversation.permission(request))
-                    .filter(|r| r.kind != PermissionKind::Plan)
+                    .filter(|r| r.kind != PermissionKind::Plan && !r.widens_sandbox())
                     .and_then(|r| {
                         r.options
                             .iter()

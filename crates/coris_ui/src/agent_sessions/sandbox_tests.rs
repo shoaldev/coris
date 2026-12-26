@@ -19,7 +19,7 @@ use super::window_tests::{
 use crate::files::tests::{Opened, open_proj, write};
 use crate::git_panel::tests::{click, with};
 
-fn set(cx: &mut TestAppContext, o: &Opened, key: &'static str, value: Value) {
+pub(super) fn set(cx: &mut TestAppContext, o: &Opened, key: &'static str, value: Value) {
     with(cx, o.window, |w, cx| {
         o.shell
             .update(cx, |s, cx| s.write_user_setting(key, key, value, w, cx))
@@ -27,12 +27,12 @@ fn set(cx: &mut TestAppContext, o: &Opened, key: &'static str, value: Value) {
     cx.run_until_parked();
 }
 
-fn switch(cx: &mut TestAppContext, o: &Opened, on: bool) {
+pub(super) fn switch(cx: &mut TestAppContext, o: &Opened, on: bool) {
     set(cx, o, "permissions.sandbox", on.into());
 }
 
 /// For each time a session was opened, what Claude Code was told.
-fn told(script: &Script) -> Vec<Value> {
+pub(super) fn told(script: &Script) -> Vec<Value> {
     let calls = script.calls();
     let opened = calls.iter().filter_map(|c| {
         let (_, json) = c.strip_prefix("mcp:")?.split_once(':')?;
@@ -43,19 +43,19 @@ fn told(script: &Script) -> Vec<Value> {
         .collect()
 }
 
-fn shown(cx: &mut TestAppContext, o: &Opened, id: &SessionId) -> Sandbox {
+pub(super) fn shown(cx: &mut TestAppContext, o: &Opened, id: &SessionId) -> Sandbox {
     let agents = agents(cx, o);
     cx.update(|cx| agents.read(cx).sandbox(id))
 }
 
-fn found(cx: &mut TestAppContext, o: &Opened, missing: Option<&str>) {
+pub(super) fn found(cx: &mut TestAppContext, o: &Opened, missing: Option<&str>) {
     let agents = agents(cx, o);
     let found = HashMap::from([("claude-code", missing.map(str::to_owned))]);
     cx.update(|cx| agents.update(cx, |a, cx| a.sandboxes_found(found, cx)));
     cx.run_until_parked();
 }
 
-fn send_to(cx: &mut TestAppContext, o: &Opened, id: &SessionId, text: &str) {
+pub(super) fn send_to(cx: &mut TestAppContext, o: &Opened, id: &SessionId, text: &str) {
     let agents = agents(cx, o);
     cx.update(|cx| agents.update(cx, |a, cx| a.select(id, cx)));
     cx.run_until_parked();
@@ -63,7 +63,7 @@ fn send_to(cx: &mut TestAppContext, o: &Opened, id: &SessionId, text: &str) {
     wait_idle(cx, o, id);
 }
 
-fn turn_off(cx: &mut TestAppContext, o: &Opened, id: &SessionId, off: bool) {
+pub(super) fn turn_off(cx: &mut TestAppContext, o: &Opened, id: &SessionId, off: bool) {
     let agents = agents(cx, o);
     cx.update(|cx| agents.update(cx, |a, cx| a.set_sandbox_off(id, off, cx)));
     cx.run_until_parked();

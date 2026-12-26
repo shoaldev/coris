@@ -98,6 +98,8 @@ pub struct Asked {
     pub hosts: Vec<String>,
     /// The request is about the address, not about a command.
     pub address: bool,
+    /// What the agent says of a command that leaves.
+    pub says: Option<String>,
 }
 
 /// The tool under which Claude Code asks for an address.
@@ -115,12 +117,17 @@ impl Asked {
             return Asked {
                 hosts: vec![host.to_owned()],
                 address: true,
-                leaves: false,
+                ..Asked::default()
             };
         }
         let hosts = input.get("allowed_domains").and_then(Value::as_array);
+        let leaves = input.get("dangerouslyDisableSandbox") == Some(&Value::Bool(true));
+        let says = input.get("description").and_then(Value::as_str);
         Asked {
-            leaves: input.get("dangerouslyDisableSandbox") == Some(&Value::Bool(true)),
+            leaves,
+            says: says
+                .map(crate::one_line)
+                .filter(|s| leaves && !s.is_empty()),
             hosts: hosts
                 .into_iter()
                 .flatten()
@@ -217,7 +224,9 @@ fn cannot_start(needs: &[&str], path: Option<&OsStr>) -> Option<String> {
         .collect();
     if !absent.is_empty() {
         let verb = if absent.len() == 1 { "is" } else { "are" };
-        return Some(format!("{} {verb} missing", absent.join(" and ")));
+        // By the names they are installed with.
+        let packages = absent.join(" and ").replace("bwrap", "bubblewrap");
+        return Some(format!("{packages} {verb} missing"));
     }
     // Installed is not enough: some systems forbid what it does.
     let bwrap = find("bwrap")?;
@@ -228,7 +237,21 @@ fn cannot_start(needs: &[&str], path: Option<&OsStr>) -> Option<String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
-    (!ran.is_ok_and(|s| s.success())).then(|| "this system does not let bwrap start".to_owned())
+    (!ran.is_ok_and(|s| s.success())).then(|| "this system does not let bubblewrap run".to_owned())
+}
+
+/// What `missing` says is not installed: "bubblewrap and socat". `None` when
+/// installing is not the way.
+pub fn not_installed(missing: &str) -> Option<&str> {
+    let packages = missing.strip_suffix(" missing")?;
+    let verb = packages.rfind(' ')?;
+    Some(&packages[..verb])
+}
+
+/// The line that installs what `missing` names, for the user to run.
+pub fn install_line(missing: &str) -> Option<String> {
+    let packages = not_installed(missing)?.replace(" and ", " ");
+    Some(format!("sudo apt install {packages}"))
 }
 
 /// What the user's own settings of Claude Code say about its sandbox.

@@ -555,6 +555,7 @@ pub(crate) mod tests {
             reason: None,
             reach: Default::default(),
             hosts: Vec::new(),
+            says: None,
         }));
         let saved = SavedSession::from_live(&info(), &c, &ReviewStore::default());
         let back = SavedSession::from_json(&saved.to_json()).unwrap();
@@ -945,6 +946,7 @@ pub(crate) mod tests {
             reason: None,
             reach: Default::default(),
             hosts: Vec::new(),
+            says: None,
         };
         let decided = |id: u64, option: &str, kind| Update::PermissionState {
             id: RequestId(id),

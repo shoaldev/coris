@@ -6496,6 +6496,23 @@ fn an_address_is_shown_and_decided_as_the_network() {
 }
 
 #[test]
+fn a_command_with_addresses_offers_nothing_that_lasts() {
+    let tmp = dir();
+    let ask = Step::ask_command("t1", "curl").input(serde_json::json!({
+        "command": "curl x", "allowed_domains": ["a.com", "b.com"] }));
+    let script = Script::new().on_prompt("go", vec![ask]);
+    let (mut h, id) = sandboxed("claude-code", script, Wanted::On, tmp.path());
+    let settings = policy_with(tmp.path(), serde_json::json!({}));
+    h.process.set_policy(&id, settings);
+    h.process.prompt(&id, "go".into());
+    let request = h.pending_request(&id);
+    assert_eq!(request.hosts, ["a.com", "b.com"]);
+    let kinds: Vec<_> = request.options.iter().map(|o| o.kind).collect();
+    use PermissionOptionKind::{AllowOnce, RejectOnce};
+    assert_eq!(kinds, [AllowOnce, RejectOnce]);
+}
+
+#[test]
 fn codex_opens_in_the_mode_that_asks() {
     let tmp = dir();
     let mode = |id: &str| (id.to_owned(), id.to_owned());
@@ -6525,6 +6542,12 @@ fn codex_opens_in_the_mode_that_asks() {
         if let Some(mode) = sets {
             assert!(set(&script)[0].ends_with(mode), "{:?}", set(&script));
         }
+        // Said when it is not what the user did.
+        let line = "Opened in workspace-write, not agent: commands ask before they leave the \
+                    sandbox.";
+        let told = |e: &Entry| matches!(e, Entry::Notice(Notice::Mode(t)) if t == line);
+        let said = h.entries(&id).iter().filter(|e| told(e)).count();
+        assert_eq!(said, usize::from(sets == Some("workspace-write")));
         if wanted == Wanted::On {
             // Every request of it is one to leave.
             h.process.set_policy(

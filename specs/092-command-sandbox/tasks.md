@@ -32,10 +32,10 @@
 **Independent test**: with the switch on, a script writes in the folder and not in the home folder; without the needed programs no command runs and the session names what is missing.
 
 - [x] T012 [US1] The drawn screens: record the design commit in `spec.md` "Design reference" and bring `contracts/ui.md` in line with the drawing
-- [ ] T013 [US1] The section in `crates/coris_ui/src/permissions_view.rs` (US1.1, US2.4, US5.2; `contracts/ui.md` "SANDBOX"). Window tests: the switch at each scope, a system without a sandbox, keyboard and names (depends on T011, T012)
-- [ ] T014 [US1] The mark and its popover in `crates/coris_ui/src/composer.rs` (US1.3, US1.4; `contracts/ui.md` "The mark"). Window tests: each state, each note (depends on T011, T012)
-- [ ] T015 [US1] The lines in `crates/coris_ui/src/chat.rs` (US1.6; `contracts/ui.md` "Lines in the chat"). Window tests: each line (depends on T006, T012)
-- [ ] T016 [US5] The bar in `crates/coris_ui/src/chat.rs` and the count in "need you" (US5.1; `contracts/ui.md` "The bar"). Window tests: the message waits; both buttons (depends on T014)
+- [x] T013 [US1] The section in `crates/coris_ui/src/permissions_view.rs` (US1.1, US2.4, US5.2; `contracts/ui.md` "SANDBOX"). Window tests: the switch at each scope, a system without a sandbox, keyboard and names (depends on T011, T012)
+- [x] T014 [US1] The mark and its popover in `crates/coris_ui/src/composer.rs` (US1.3, US1.4; `contracts/ui.md` "The mark"). Window tests: each state, each note (depends on T011, T012)
+- [x] T015 [US1] The lines in `crates/coris_ui/src/chat.rs` (US1.6; `contracts/ui.md` "Lines in the chat"). Window tests: each line (depends on T006, T012)
+- [x] T016 [US5] The bar in `crates/coris_ui/src/chat.rs` and the count in "need you" (US5.1; `contracts/ui.md` "The bar"). Window tests: the message waits; both buttons (depends on T014)
 
 ## Phase 4: User Story 2 — Decide about the network by address (P1)
 
@@ -43,7 +43,7 @@
 
 **Independent test**: with the network at Ask, the fake agent asks for an address: Deny and Allow answer as said, and nothing lasts beyond the session.
 
-- [ ] T017 [US2] The two requests with addresses in `crates/coris_ui/src/chat.rs` (US2.1 to 2.3; FR-010; `contracts/ui.md` "Requests"). Window tests: the buttons, a long address, hidden characters, keyboard (depends on T006, T012)
+- [x] T017 [US2] The two requests with addresses in `crates/coris_ui/src/chat.rs` (US2.1 to 2.3; FR-010; `contracts/ui.md` "Requests"). Window tests: the buttons, a long address, hidden characters, keyboard (depends on T006, T012)
 
 ## Phase 5: User Story 3 — When a command needs more (P1)
 
@@ -51,8 +51,8 @@
 
 **Independent test**: in mode Auto with an Allow rule the fake agent asks to leave: a card waits; the next command is inside again.
 
-- [ ] T018 [US3] The request to leave in `crates/coris_ui/src/chat.rs` (US3.1, US3.2). Window tests: the independent test; nothing that lasts is offered (depends on T017)
-- [ ] T019 [US3] Turning it off, and the questions before Codex's "Auto review" and Full access, in `crates/coris_ui/src/composer.rs` and `dialog.rs` (US3.3, US3.4; `contracts/ui.md` "Questions"). Window tests: each question, Cancel is the default, another session keeps its own (depends on T014)
+- [x] T018 [US3] The request to leave in `crates/coris_ui/src/chat.rs` (US3.1, US3.2). Window tests: the independent test; nothing that lasts is offered (depends on T017)
+- [x] T019 [US3] Turning it off, and the questions before Codex's "Auto review" and Full access, in `crates/coris_ui/src/composer.rs` and `dialog.rs` (US3.3, US3.4; `contracts/ui.md` "Questions"). Window tests: each question, Cancel is the default, another session keeps its own (depends on T014)
 
 **Checkpoint**: US1, US2, US3 and US5 ship together.
 
@@ -62,13 +62,13 @@
 
 **Independent test**: "Commands in the sandbox" at Allow, mode Ask: no card in a sandboxed session, a card in another; a Deny rule still refuses.
 
-- [ ] T020 [US4] The row "Commands in the sandbox" in `crates/coris_ui/src/permissions_view.rs` and its line in the chat (US4.1 to 4.3). Window tests: the independent test, dim while off, each scope (depends on T013, T015)
+- [x] T020 [US4] The row "Commands in the sandbox" in `crates/coris_ui/src/permissions_view.rs` and its line in the chat (US4.1 to 4.3). Window tests: the independent test, dim while off, each scope (depends on T013, T015)
 
 ## Phase 7: Polish
 
 - [ ] T021 [P] `docs/ARCHITECTURE.md`; `specs/015-settings-permissions/spec.md` (settings, FR-006, FR-014) and `specs/091-folder-contents/spec.md` (a folder's sandbox keys) (FR-016)
 - [ ] T022 [P] `site/content/docs/agents/permissions.mdx`: the sandbox and what it does not cover (FR-003, FR-016)
-- [ ] T023 Views in `crates/coris_ui/src/visual.rs`, listed in `crates/coris_ui/examples/shot.rs`; compare with the drawing (depends on T020)
+- [x] T023 Views in `crates/coris_ui/src/visual.rs`, listed in `crates/coris_ui/examples/shot.rs`; compare with the drawing (depends on T020)
 - [ ] T024 Quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (SC-001)
 - [ ] T025 The checks by hand of `quickstart.md`, SC-002 to SC-005 (depends on T023)
 
