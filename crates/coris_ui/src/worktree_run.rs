@@ -1118,6 +1118,11 @@ impl Shell {
             );
             return self.ask_trust(vec![project], words, then, window, cx);
         }
+        // The user wants it back: never swept away again, also not by a sweep
+        // that starts before it is there.
+        self.agents.update(cx, |a, _| {
+            a.reopened.insert(id.clone());
+        });
         let (p, w, b) = (project.clone(), worktree.clone(), branch.clone());
         let task = cx.background_executor().spawn(async move {
             if let Some(parent) = w.parent() {
@@ -1132,10 +1137,6 @@ impl Shell {
             let result = task.await;
             this.update_in(cx, |this, window, cx| match result {
                 Ok(()) => {
-                    // The user wants it back: never swept away again.
-                    this.agents.update(cx, |a, _| {
-                        a.reopened.insert(id.clone());
-                    });
                     this.sync_git(window, cx);
                     let setup = this.plan_setup(&info.folder, &info.workdir);
                     this.agents.update(cx, |a, cx| {
