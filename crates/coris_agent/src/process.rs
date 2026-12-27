@@ -201,6 +201,11 @@ impl TrafficLog {
         prompts.insert(text.to_owned());
     }
 
+    /// The values it hides, for the log of decisions (`094`).
+    pub(crate) fn secrets(&self) -> &[String] {
+        &self.secrets
+    }
+
     pub fn push(&self, direction: &str, line: &str) {
         let line = {
             let files = self.files.lock().expect("traffic log lock");

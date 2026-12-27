@@ -857,6 +857,7 @@ impl Shell {
         Some(select_menu::overlay(
             menu,
             self.selects.chip(*which).at.get(),
+            false,
         ))
     }
 

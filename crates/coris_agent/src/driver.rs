@@ -29,6 +29,7 @@ use crate::conversation::{
     Change, CheckpointRef, Conversation, Entry, Notice, PermissionKind, PermissionOptionKind,
     PermissionRequest, PermissionState, Restore, ToolCallFields, ToolStatus, Update,
 };
+use crate::decisions::{By, Lasts};
 use crate::mcp::own;
 use crate::permissions::{self, Decision, Policy};
 use crate::process::{self, AgentChild, Pipes, Spawn, TrafficLog};
@@ -98,6 +99,8 @@ pub enum SessionEvent {
     AgentSessionId(String),
     /// Remote Control went on, or off with `None` (`040`).
     RemoteControl(Option<crate::RemoteControl>),
+    /// For the log of decisions (`094`), as they are made.
+    Decided(Vec<crate::decisions::Entry>),
     /// The agent asks for something with another session (`089`). The UI
     /// decides and answers with [`AgentProcess::show_step`] or
     /// [`AgentProcess::end_call`].
@@ -589,12 +592,13 @@ impl AgentProcess {
         });
         let clock = idle.clone();
         let id = agent.id.clone();
+        let log = traffic.clone();
         let thread = std::thread::Builder::new()
             .name(format!("coris-acp-{}", agent.id))
             .spawn(move || {
                 run(
                     connect,
-                    (id, version),
+                    (id, version, log),
                     command_rx,
                     events,
                     clock,
@@ -1081,6 +1085,21 @@ impl AgentProcess {
         self.traffic.lines()
     }
 
+    /// For the log of decisions (`094`), as Coris closes: the requests of a
+    /// session that nobody answered, and what of it still runs.
+    pub fn left_open(
+        &self,
+        conversation: &Conversation,
+        workdir: &Path,
+    ) -> Vec<crate::decisions::Entry> {
+        crate::decisions::left_open(&crate::decisions::Session {
+            conversation,
+            workdir,
+            values: &Default::default(),
+            secrets: self.traffic.secrets(),
+        })
+    }
+
     /// Stops the process: stdin closed, SIGTERM to the group, 2 s, SIGKILL.
     /// Returns once it is gone.
     pub fn shutdown(self) {
@@ -1112,7 +1131,7 @@ impl Drop for AgentProcess {
 /// The driver thread.
 fn run(
     mut connect: impl FnMut() -> Result<(Option<AgentChild>, Pipes), String>,
-    (agent, mut version): (String, Version),
+    (agent, mut version, traffic): (String, Version, TrafficLog),
     mut commands: UnboundedReceiver<AgentCommand>,
     events: UnboundedSender<AgentEvent>,
     idle: Arc<IdleClock>,
@@ -1138,10 +1157,11 @@ fn run(
         let (incoming_tx, incoming) = mpsc::unbounded();
         let outcome = futures::executor::block_on(acp::connect(pipes, version, incoming_tx, {
             let (child, events, idle) = (child.clone(), events.clone(), idle.clone());
-            let agent = agent.clone();
+            let (agent, traffic) = (agent.clone(), traffic.clone());
             async move |conn: Conn| {
                 let mut driver = Driver {
                     agent,
+                    traffic,
                     conn,
                     info: AgentInfo::default(),
                     sessions: BTreeMap::new(),
@@ -1429,6 +1449,8 @@ struct Session {
     modes: SessionModes,
     /// Decides requests before they reach the user (`015` R1).
     policy: Policy,
+    /// Of this session's decisions, for the log (`094`).
+    recorder: crate::decisions::Recorder,
     /// A side chat's fork: edits, commands and writes are refused (`029` R3).
     read_only: bool,
     /// A draft's session (`031`): takes the side mode once open.
@@ -1523,6 +1545,8 @@ struct PendingWrite {
 struct Driver {
     /// The id of the agent's definition.
     agent: String,
+    /// For the values it hides.
+    traffic: TrafficLog,
     conn: Conn,
     info: AgentInfo,
     sessions: BTreeMap<SessionId, Session>,
@@ -2459,6 +2483,7 @@ impl Driver {
                 snapshots: HashMap::new(),
                 modes: SessionModes::default(),
                 policy: Policy::default(),
+                recorder: Default::default(),
                 read_only: false,
                 checkpoints: false,
                 cut: None,
@@ -3418,7 +3443,32 @@ impl Driver {
             })
             .collect();
         if !changed.is_empty() {
+            self.record(id, &changed);
             self.emit(id, SessionEvent::Conversation(changed));
+        }
+    }
+
+    /// Hands the decisions among `changed` to the log (`094`).
+    fn record(&mut self, id: &SessionId, changed: &[(Change, Entry)]) {
+        let Some(session) = self.sessions.get_mut(id).filter(|s| !s.replaying) else {
+            return;
+        };
+        let of = crate::decisions::Session {
+            conversation: &session.conversation,
+            workdir: &session.workdir,
+            values: &session.policy.values,
+            secrets: self.traffic.secrets(),
+        };
+        let found = session.recorder.changed(changed, &of);
+        if !found.is_empty() {
+            self.emit(id, SessionEvent::Decided(found));
+        }
+    }
+
+    /// What decides `request`, for the log.
+    fn decided(&mut self, id: &SessionId, request: RequestId, by: By) {
+        if let Some(session) = self.sessions.get_mut(id) {
+            session.recorder.decided(request, by);
         }
     }
 
@@ -3813,6 +3863,9 @@ impl Driver {
         };
         (pending.reply)(option);
         let refused = chosen.as_ref().is_none_or(|(_, kind)| !kind.allows());
+        if chosen.is_none() {
+            self.decided(id, request, By::You(Lasts::Once));
+        }
         self.apply(
             id,
             match chosen {
@@ -4979,17 +5032,17 @@ impl Driver {
                     | PermissionKind::Other
                     | PermissionKind::Plan
             ) {
-            Some(crate::READ_ONLY_REASON)
+            Some((crate::READ_ONLY_REASON, By::SideChat))
         } else if self
             .mcp
             .get(&id)
             .is_some_and(|l| l.turned_off(title).is_some())
         {
-            Some(crate::mcp::TOOL_OFF_REASON)
+            Some((crate::mcp::TOOL_OFF_REASON, By::ToolOff))
         } else {
             None
         };
-        if let Some(refusal) = refusal {
+        if let Some((refusal, by)) = refusal {
             let reject = [
                 PermissionOptionKind::RejectOnce,
                 PermissionOptionKind::RejectAlways,
@@ -5005,6 +5058,7 @@ impl Driver {
                 None => PermissionState::Cancelled,
             };
             reply(reject.map(|(option, _)| option));
+            self.decided(&id, request, by);
             self.apply(
                 &id,
                 Update::Permission(entry(state, Some(refusal.to_owned()))),
@@ -5043,18 +5097,19 @@ impl Driver {
                     .map(|o| (o.id.clone(), o.kind))
             };
             let answer = match decision {
-                Decision::Allow { reason } => pick(&[PermissionOptionKind::AllowOnce])
-                    .map(|(option, kind)| (Some((option, kind)), reason)),
-                Decision::Deny { reason } => Some((
+                Decision::Allow { reason, by } => pick(&[PermissionOptionKind::AllowOnce])
+                    .map(|(option, kind)| (Some((option, kind)), reason, by)),
+                Decision::Deny { reason, by } => Some((
                     pick(&[
                         PermissionOptionKind::RejectOnce,
                         PermissionOptionKind::RejectAlways,
                     ]),
                     reason,
+                    by,
                 )),
                 Decision::Ask => None,
             };
-            if let Some((choice, reason)) = answer {
+            if let Some((choice, reason, by)) = answer {
                 let state = match &choice {
                     Some((option, kind)) => PermissionState::Decided {
                         option: option.clone(),
@@ -5063,6 +5118,7 @@ impl Driver {
                     None => PermissionState::Cancelled,
                 };
                 reply(choice.map(|(option, _)| option));
+                self.decided(&id, request, by);
                 self.apply(&id, Update::Permission(entry(state, Some(reason))));
                 self.refresh_state(&id);
                 return;

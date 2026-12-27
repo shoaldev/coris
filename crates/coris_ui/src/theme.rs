@@ -340,6 +340,25 @@ pub const CONTENTS_ROW: f32 = 28.;
 /// The bar over the page's groups while something waits for a yes.
 pub const CONTENTS_BAR: u32 = 0x38322f;
 pub const CONTENTS_BAR_BORDER: u32 = APPROVAL_BORDER;
+
+// The Decisions tab (`094`).
+pub const DECISIONS_ROW: f32 = 28.;
+pub const DECISIONS_ROW_NARROW: f32 = 44.;
+pub const DECISIONS_DAY: f32 = 26.;
+pub const DECISIONS_ICON: f32 = 14.;
+pub const DECISIONS_TIME: f32 = 40.;
+pub const DECISIONS_BY: f32 = 220.;
+pub const DECISIONS_SESSION: f32 = 210.;
+pub const DECISIONS_FACT: f32 = 84.;
+pub const DECISIONS_FIELD: f32 = 200.;
+pub const DECISIONS_FIELD_NARROW: f32 = 130.;
+/// The longest choice a filter shows whole.
+pub const DECISIONS_CHOICE: f32 = 180.;
+/// Under this width the session is left out.
+pub const DECISIONS_NARROW: f32 = 640.;
+pub const DECISIONS_LINE: f32 = 21.;
+pub const DECISIONS_NONE_TOP: f32 = 30.;
+pub const DECISIONS_NONE_WIDTH: f32 = 320.;
 /// The circle holding a dialog's level icon, and the icon in it.
 pub const DIALOG_ICON_SIZE: f32 = 32.;
 pub const DIALOG_ICON_GLYPH: f32 = 18.;
@@ -992,6 +1011,8 @@ pub const SELECT_TICK: f32 = 14.;
 pub const SELECT_FIELD_TOP: f32 = 3.;
 /// Rows of the font list before it scrolls.
 pub const SELECT_ROWS: usize = 7;
+/// Of a menu that lists what there is, such as sessions.
+pub const SELECT_MAX_HEIGHT: f32 = 360.;
 
 // Git page (`SettingsGit.dc.html`, `026-settings-git`).
 

@@ -270,6 +270,22 @@ const COMMANDS: &[PaletteCommand] = &[
         run: |shell, window, cx| shell.show_folder_contents(window, cx),
     },
     PaletteCommand {
+        id: "decisions.show",
+        category: "Agent",
+        name: "Show Decisions",
+        action: None,
+        available: |shell, _| shell.has_decisions(),
+        run: |shell, window, cx| shell.show_decisions(None, window, cx),
+    },
+    PaletteCommand {
+        id: "decisions.clear",
+        category: "Agent",
+        name: "Clear Decision Log\u{2026}",
+        action: None,
+        available: |shell, _| shell.has_decisions(),
+        run: |shell, window, cx| shell.ask_to_clear_decisions(window, cx),
+    },
+    PaletteCommand {
         id: "session.show_context",
         category: "Session",
         name: "Show Context",

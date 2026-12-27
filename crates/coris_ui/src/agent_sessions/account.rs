@@ -193,7 +193,7 @@ fn logged_in_everywhere(agent: &str, cx: &mut Context<AgentSessions>) {
 }
 
 impl Shell {
-    fn agent_name(&self, agent: &str, cx: &gpui_kit::App) -> String {
+    pub(crate) fn agent_name(&self, agent: &str, cx: &gpui_kit::App) -> String {
         let agents = self.agents.read(cx);
         let entry = agents.registry().get(agent);
         entry.map_or_else(|| agent.to_owned(), |e| e.definition.name.clone())

@@ -4,9 +4,12 @@
 //! `coris_agent::permissions`; this module draws them, writes the settings
 //! and the trust, and hands each folder's policy to the agent sessions.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
+use coris_agent::decisions::Setting;
 use coris_agent::permissions::{
     Action, LayerSource, Level, Mode, PermissionLayer, PermissionValues, Policy, Rule, RuleKind,
     SandboxedCommands, always_rules, may_loosen,
@@ -18,8 +21,8 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, Entity, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, div,
+    InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window, canvas, div,
 };
 use serde_json::{Value, json};
 
@@ -54,6 +57,55 @@ pub struct PermissionsPage {
     pub(crate) found: Option<Vec<(String, Vec<String>)>>,
     /// The last look that was started.
     pub(crate) look: u64,
+    /// What an entry of the log of decisions led to (`094`), until the next
+    /// click, and whether it still has to be scrolled to.
+    marked: Option<Setting>,
+    reveal: Rc<Cell<bool>>,
+    scroll: ScrollHandle,
+}
+
+impl PermissionsPage {
+    pub(crate) fn mark(&mut self, setting: Setting) {
+        self.marked = Some(setting);
+        self.reveal.set(true);
+    }
+
+    /// The border of what is marked, over its row; brings it into view once.
+    fn mark_of(&self, setting: &Setting) -> Option<AnyElement> {
+        if self.marked.as_ref() != Some(setting) {
+            return None;
+        }
+        let (reveal, scroll) = (self.reveal.clone(), self.scroll.clone());
+        let look = canvas(
+            move |row, window, _| {
+                if !reveal.take() {
+                    return;
+                }
+                let (page, mut offset) = (scroll.bounds(), scroll.offset());
+                let room = size(theme::GENERAL_GAP);
+                if row.bottom() > page.bottom() {
+                    offset.y -= row.bottom() - page.bottom() + room;
+                } else if row.top() < page.top() {
+                    offset.y += page.top() - row.top() + room;
+                } else {
+                    return;
+                }
+                scroll.set_offset(offset);
+                window.request_animation_frame();
+            },
+            |_, _, _, _| (),
+        );
+        let mark = div()
+            .id("perm-marked")
+            .absolute()
+            .inset_0()
+            .rounded(size(theme::RADIUS_BUTTON))
+            .border_1()
+            .border_color(color(theme::PRIMARY))
+            .child(look.size_full())
+            .test_support();
+        Some(mark.into_any_element())
+    }
 }
 
 pub(crate) fn mode_label(mode: Mode) -> &'static str {
@@ -280,6 +332,7 @@ impl Shell {
     /// Sends every session the policy of its folder, after a settings or
     /// trust change (US4.7).
     pub(crate) fn refresh_policies(&mut self, cx: &mut Context<Self>) {
+        self.log_permission_changes(cx);
         self.refresh_own_rules();
         self.look_at_folders(cx);
         let policies = self.permission_policies();
@@ -303,6 +356,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let was = self.is_trusted_folder(&root);
         if let Err(e) = self.state.set_trusted(&root, trusted) {
             crate::toast::show(
                 crate::toast::Toast::error(format!("Could not save the trusted folder: {e}")),
@@ -311,13 +365,16 @@ impl Shell {
             );
             return;
         }
+        if was != trusted {
+            self.log_trust(&root, trusted, cx);
+        }
         self.sync_git(window, cx);
         self.refresh_policies(cx);
         cx.notify();
     }
 
     /// The raw rules of the layer at `scope`.
-    fn raw_rules(&self, scope: Scope<'_>) -> Vec<Value> {
+    pub(crate) fn raw_rules(&self, scope: Scope<'_>) -> Vec<Value> {
         match self.settings.layer_value(scope, "permissions.rules") {
             Some(Value::Array(rules)) => rules.clone(),
             _ => Vec::new(),
@@ -580,6 +637,13 @@ impl Shell {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.permissions_page.scroll)
+            .when(self.permissions_page.marked.is_some(), |page| {
+                page.on_any_mouse_down(cx.listener(|this, _, _, cx| {
+                    this.permissions_page.marked = None;
+                    cx.notify();
+                }))
+            })
             .flex()
             .flex_col()
             .gap(size(theme::GENERAL_GAP))
@@ -605,6 +669,24 @@ impl Shell {
                 "What agents may do without asking. Anything set to Ask shows a permission \
                  request in the session; Deny is refused without asking.",
             ))
+            .child(
+                div()
+                    .id("perm-decisions")
+                    .role(gpui_kit::Role::Link)
+                    .tab_index(0)
+                    .aria_label("Show Decisions")
+                    // Under the description, as part of it.
+                    .mt(-size(theme::SPACE_12))
+                    .self_start()
+                    .cursor_pointer()
+                    .text_size(theme::text(theme::TEXT_TAB))
+                    .text_color(color(theme::PRIMARY))
+                    .child("Show Decisions")
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.show_decisions(None, window, cx)
+                    }))
+                    .test_support(),
+            )
             .children(error.into_iter().chain(problems).map(|text| {
                 div()
                     .text_size(theme::text(theme::TEXT_SM))
@@ -660,6 +742,7 @@ impl Shell {
             .items_center()
             .gap(size(theme::SPACE_12))
             .children(here.then(|| dot("perm-dot-mode", -theme::SPACE_10, theme::SPACE_6)))
+            .children(self.permissions_page.mark_of(&Setting::Mode))
             .child(
                 div()
                     .flex_1()
@@ -756,6 +839,7 @@ impl Shell {
             .children(
                 here.then(|| dot("perm-dot-sandbox", theme::GENERAL_DOT_LEFT, theme::SPACE_14)),
             )
+            .children(self.permissions_page.mark_of(&Setting::Sandbox))
             .child(
                 div()
                     .flex_1()
@@ -862,6 +946,7 @@ impl Shell {
                     (theme::PERM_ACTION_ROW_HEIGHT - theme::GENERAL_DOT) / 2.,
                 )
             }))
+            .children(self.permissions_page.mark_of(&Setting::SandboxedCommands))
             .child(
                 div()
                     .flex_1()
@@ -925,6 +1010,7 @@ impl Shell {
                     (theme::PERM_ACTION_ROW_HEIGHT - theme::GENERAL_DOT) / 2.,
                 )
             }))
+            .children(self.permissions_page.mark_of(&Setting::Action(action)))
             .child(
                 div()
                     .flex_1()
@@ -1051,10 +1137,14 @@ impl Shell {
                 RuleKind::Allow => ("Allow", theme::SUCCESS),
             };
             let index = listed.index;
+            let setting = Setting::Rule(listed.rule.kind, listed.rule.pattern.clone());
+            let marked = removable.then(|| self.permissions_page.mark_of(&setting));
             let set_in = format!("Set in {}", scope_name(&listed.written, self));
             card = card.child(
                 div()
                     .id(SharedString::from(format!("perm-rule-{n}")))
+                    .relative()
+                    .children(marked.flatten())
                     .h(size(theme::PERM_RULE_ROW_HEIGHT))
                     .flex_shrink_0()
                     .flex()

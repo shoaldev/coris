@@ -59,6 +59,19 @@ pub fn plain(text: &str) -> String {
     format!("{start} … {end} ({whole} characters)")
 }
 
+/// All of a text in its lines, with what hides in it as in [`plain`]: a
+/// command that is opened (`094`).
+pub fn whole(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c != '\n' && hides(c) {
+            true => shown.push_str(&format!("⟨U+{:04X}⟩", u32::from(c))),
+            false => shown.push(c),
+        }
+    }
+    shown
+}
+
 /// Whether the values under this name may be secret.
 pub(super) fn is_secret(name: &str) -> bool {
     let name = name.to_ascii_lowercase().replace(['-', '_'], "");

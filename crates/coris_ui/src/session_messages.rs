@@ -1494,7 +1494,13 @@ impl Shell {
     }
 
     /// The step of a message in its sender's chat.
-    fn show_step(&mut self, id: &SessionId, at: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_step(
+        &mut self,
+        id: &SessionId,
+        at: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show_session(id, window, cx);
         if let Some(s) = self.agents.read(cx).session(id)
             && let Some((ix, _)) = s.conversation.step_at(at)

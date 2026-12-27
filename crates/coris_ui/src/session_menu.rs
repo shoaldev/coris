@@ -37,6 +37,8 @@ pub(crate) enum Item {
     SendResults,
     StopParts,
     ArchiveParts,
+    /// What it was allowed to do (`094`).
+    Decisions,
     /// A worktree session's branch (`031` US2.1).
     CreatePullRequest,
     Archive,
@@ -56,6 +58,7 @@ impl Item {
             Item::SendResults => "Send Results Now",
             Item::StopParts => "Stop All Parts",
             Item::ArchiveParts => "Archive Parts\u{2026}",
+            Item::Decisions => "Show Decisions",
             Item::CreatePullRequest => "Create Pull Request\u{2026}",
             Item::Archive => "Archive session",
             Item::Delete => "Delete session",
@@ -74,6 +77,7 @@ impl Item {
             Item::SendResults => "session-menu-send-results",
             Item::StopParts => "session-menu-stop-parts",
             Item::ArchiveParts => "session-menu-archive-parts",
+            Item::Decisions => "session-menu-decisions",
             Item::CreatePullRequest => "session-menu-pull-request",
             Item::Archive => "session-menu-archive",
             Item::Delete => "session-menu-delete",
@@ -87,7 +91,12 @@ impl Item {
 /// parts of its split offer.
 pub(crate) fn items(info: &SessionInfo, forkable: bool, parts: &[Item]) -> Vec<Vec<Item>> {
     if info.read_only {
-        return vec![vec![Item::Copy, Item::Export, Item::Delete]];
+        return vec![vec![
+            Item::Copy,
+            Item::Export,
+            Item::Decisions,
+            Item::Delete,
+        ]];
     }
     let mut groups = vec![vec![Item::Rename, Item::Copy, Item::Export, Item::Send]];
     let mut conversation = Vec::new();
@@ -102,6 +111,7 @@ pub(crate) fn items(info: &SessionInfo, forkable: bool, parts: &[Item]) -> Vec<V
     if !parts.is_empty() {
         groups.push(parts.to_vec());
     }
+    groups.push(vec![Item::Decisions]);
     if matches!(info.workdir, coris_agent::SessionWorkdir::Worktree { .. }) {
         groups.push(vec![Item::CreatePullRequest]);
     }
@@ -355,6 +365,10 @@ impl Shell {
             Item::ArchiveParts => {
                 self.close_composer_menu(id, cx);
                 self.archive_parts(id, window, cx);
+            }
+            Item::Decisions => {
+                self.close_composer_menu(id, cx);
+                self.show_decisions(Some(id), window, cx);
             }
             Item::CreatePullRequest => {
                 self.close_composer_menu(id, cx);

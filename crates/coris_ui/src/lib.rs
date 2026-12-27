@@ -32,6 +32,7 @@ mod compare_view;
 mod completion_menu;
 mod composer;
 mod context_panel;
+mod decisions_view;
 mod diagram_tab;
 mod diagrams;
 mod dialog;
@@ -207,6 +208,8 @@ pub enum CenterTab {
     Settings,
     /// Compare attempts of a task (`066`): one at a time.
     Compare,
+    /// What agents were allowed to do (`094`): one at a time.
+    Decisions,
     /// An agent's plan (`069`).
     Plan(plan_tab::PlanTabId),
     /// A diagram alone (`079` US3).
@@ -580,6 +583,8 @@ pub struct Shell {
     rebase: Option<(Entity<rebase_view::RebaseScreen>, Subscription)>,
     /// The open Compare tab (`066`).
     compare: Option<compare_view::CompareTab>,
+    /// The log of what agents were allowed to do, and its tab (`094`).
+    decisions: decisions_view::log::Decisions,
     /// The open plans (`069`), and the next tab's id.
     plan_tabs: Vec<plan_tab::PlanTab>,
     next_plan_tab: usize,
@@ -995,6 +1000,7 @@ impl Shell {
             graph,
             rebase: None,
             compare: None,
+            decisions: decisions_view::log::Decisions::new(boot.state.decision_log()),
             plan_tabs: Vec::new(),
             next_plan_tab: 0,
             diagram_tabs: Vec::new(),
@@ -1492,6 +1498,7 @@ impl Render for Shell {
                     | CenterTab::Rebase
                     | CenterTab::Settings
                     | CenterTab::Compare
+                    | CenterTab::Decisions
                     | CenterTab::Plan(_)
                     | CenterTab::Diagram(_)
                     | CenterTab::Results(_)
@@ -1741,6 +1748,9 @@ impl Render for Shell {
                     } else if this.center == CenterTab::Compare {
                         this.close_compare(cx);
                         this.focus_center(window, cx);
+                    } else if this.center == CenterTab::Decisions {
+                        this.close_decisions_tab(cx);
+                        this.focus_center(window, cx);
                     } else if this.center == CenterTab::Settings {
                         this.close_settings(cx);
                         this.focus_center(window, cx);
@@ -1882,6 +1892,7 @@ impl Render for Shell {
             .children(self.send_picker_overlay(cx))
             .children(self.theme_picker_overlay(cx))
             .children(self.select_overlay(window, cx))
+            .children(self.decisions_overlay())
             .children(self.task_prompt_overlay(cx))
             .children(self.palette_overlay(cx))
             .children(self.lsp_panel_overlay(window, cx))

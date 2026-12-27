@@ -110,6 +110,11 @@
 //! cannot start, the requests, the lines in the chat and the section in
 //! Settings.
 //!
+//! `decisions[=none|open|asked|subagent|address|changed|filter|menu|more|deny|clear|gap|new|rule|narrow]`
+//! is the tab Decisions with the entries of `Decisions.dc.html` (`094`), and
+//! one of its cards; `rule` is where an entry leads in Settings, when the
+//! folder's own settings hold an Allow rule `npm *`.
+//!
 //! `formatter=<ask|later|failed|on|off>:<file>` saves `<file>` in a trusted
 //! folder that brings a formatter, as `ProjectFormatter.dc.html` draws it
 //! (`086`): the question, the one about a configuration that is not
@@ -858,7 +863,10 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
         .open_offscreen_window(
             size(
                 px(match (view, query) {
-                    ("findings" | "browser" | "sessions" | "pull" | "split", "narrow")
+                    (
+                        "findings" | "browser" | "sessions" | "pull" | "split" | "decisions",
+                        "narrow",
+                    )
                     | ("pull", "narrow-ask") => NARROW_WINDOW,
                     _ => theme::WINDOW_WIDTH,
                 }),
@@ -2042,6 +2050,9 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
             .expect("the window is open");
             cx.run_until_parked();
         }
+    }
+    if view == "decisions" {
+        sample_decisions(&mut cx, window.into(), &shell, query);
     }
     if view == "pull" {
         sample_pull(&mut cx, window.into(), &shell, query, folder);
@@ -3422,6 +3433,26 @@ fn sample_sandbox(
                 shell.toggle_group(&id, ix, cx);
             }
         });
+    }
+}
+
+/// The entries of the drawing, and one of its states (`094`).
+fn sample_decisions(
+    cx: &mut VisualTestAppContext,
+    window: gpui_kit::AnyWindowHandle,
+    shell: &gpui_kit::Entity<Shell>,
+    query: &str,
+) {
+    let steps = [Shell::sample_decisions, Shell::sample_decisions_state];
+    for step in steps {
+        cx.update_window(window, |_, window, cx| {
+            shell.update(cx, |shell, cx| step(shell, query, window, cx))
+        })
+        .expect("the window is open");
+        for _ in 0..10 {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
     }
 }
 

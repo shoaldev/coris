@@ -626,6 +626,9 @@ fn hostile_texts_are_plain() {
     let text = &contents.entries[0].text;
     assert!(text.starts_with("start x") && text.ends_with(" end (5010 characters)"));
     assert!(text.chars().count() < 340);
+    // `094`: opened, a command keeps its lines and all of its length.
+    let shown = super::whole("a\u{200b} \\\n  b\tc");
+    assert_eq!(shown, "a⟨U+200B⟩ \\\n  b⟨U+0009⟩c");
 }
 
 #[test]

@@ -384,7 +384,9 @@ impl Shell {
             }
         }
         if changed {
+            self.decisions.from_disk = true;
             self.apply_settings_change(cx);
+            self.decisions.from_disk = false;
         }
         cx.notify();
     }

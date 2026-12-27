@@ -324,7 +324,7 @@ impl AgentSessions {
         let Some(session) = self.session_mut(id) else {
             return;
         };
-        session.sandbox_off = off;
+        let changed = std::mem::replace(&mut session.sandbox_off, off) != off;
         // Codex has one mode without it. It is told when the session opens;
         // the control shows it before.
         let info = &mut session.info;
@@ -336,6 +336,9 @@ impl AgentSessions {
             && info.modes.available.iter().any(|m| m.id == mode)
         {
             info.modes.current = Some(mode.to_owned());
+        }
+        if changed {
+            self.sandbox_decided(id, off, cx);
         }
         self.close_after_trust_change(id, cx);
         self.look_at_session(id, cx);

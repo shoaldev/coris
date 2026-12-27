@@ -246,18 +246,23 @@ pub(crate) fn hidden_line(text: &str) -> Option<String> {
     (count > 0).then(|| plural(count, "character that cannot be seen", many))
 }
 
-/// Text of the folder in the code font, with what hides in it in yellow.
-pub(crate) fn code(text: String, cx: &App) -> AnyElement {
+/// What hides in a text, in yellow.
+pub(crate) fn marked(text: String) -> StyledText {
     let style = HighlightStyle {
         color: Some(color(theme::WARNING).into()),
         ..HighlightStyle::default()
     };
     let marks: Vec<_> = marks(&text).into_iter().map(|m| (m, style)).collect();
+    StyledText::new(text).with_highlights(marks)
+}
+
+/// Text of the folder in the code font.
+pub(crate) fn code(text: String, cx: &App) -> AnyElement {
     div()
         .min_w_0()
         .font_family(Fonts::mono(cx))
         .text_size(theme::code(theme::TEXT_SM))
-        .child(StyledText::new(text).with_highlights(marks))
+        .child(marked(text))
         .into_any_element()
 }
 

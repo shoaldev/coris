@@ -520,6 +520,7 @@ impl Shell {
             compare: main
                 .then(|| self.compare.as_ref().map(|c| c.title.clone()))
                 .flatten(),
+            decisions: main && self.decisions.tab.is_some(),
             split: self.split.as_ref().map(|s| s.sidebar),
             scroll: &self.tab_scrolls[ix.min(MAX_GROUPS - 1)],
         };
@@ -550,6 +551,7 @@ impl Shell {
             CenterTab::Graph => Some(self.graph_parts(cx).body),
             CenterTab::Settings => Some(self.settings_body(cx)),
             CenterTab::Compare => Some(self.compare_body(cx)),
+            CenterTab::Decisions => Some(self.decisions_body(cx)),
             CenterTab::Plan(id) => Some(self.plan_body(id, cx)),
             CenterTab::Diagram(id) => Some(self.diagram_body(id, cx)),
             CenterTab::Contents(id) => Some(self.contents_body(id, cx)),

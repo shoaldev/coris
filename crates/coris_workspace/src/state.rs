@@ -6,12 +6,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::{Connection, OpenFlags, params};
 
+use crate::decisions::DecisionLog;
 use crate::palette::{ItemKey, PALETTE_RECENT_LIMIT};
 use crate::session_writer::{SessionRows, SessionWriter};
 use crate::updates::UpdateRecord;
 use crate::{Layout, WindowPlacement, WorkspaceKey, canonical};
 
-const SCHEMA_VERSION: i64 = 20;
+const SCHEMA_VERSION: i64 = 21;
 const RECENT_LIMIT: usize = 20;
 
 const SCHEMA: &str = "
@@ -170,6 +171,22 @@ CREATE TABLE IF NOT EXISTS folder_contents (
   allowed INTEGER NOT NULL,
   at      INTEGER NOT NULL,
   PRIMARY KEY (folder, mark)
+);
+-- Version 21: the log of decisions (094), and since when it is kept. A row
+-- with `missing` stands for entries that could not be written.
+CREATE TABLE IF NOT EXISTS decision (
+  id            INTEGER PRIMARY KEY,
+  workspace_key TEXT NOT NULL,
+  session       TEXT,
+  at            INTEGER NOT NULL,
+  json          TEXT NOT NULL,
+  gap_from      INTEGER,
+  missing       INTEGER
+);
+CREATE INDEX IF NOT EXISTS decision_at ON decision (workspace_key, at);
+CREATE TABLE IF NOT EXISTS decision_since (
+  workspace_key TEXT PRIMARY KEY,
+  at            INTEGER NOT NULL
 );
 ";
 
@@ -360,6 +377,12 @@ impl StateStore {
     /// Writes this database's agent sessions, on a connection of its own.
     pub fn session_writer(&self) -> SessionWriter {
         SessionWriter::new(self.database.clone())
+    }
+
+    /// Writes and reads the log of decisions (`094`), on a connection of its
+    /// own.
+    pub fn decision_log(&self) -> DecisionLog {
+        DecisionLog::new(self.database.clone())
     }
 
     /// True when the database came from a newer Coris: reads work, writes fail.
@@ -889,6 +912,11 @@ impl StateStore {
              SELECT ?2, id, task, json FROM session_task WHERE workspace_key = ?1",
             "INSERT INTO palette_recent (workspace_key, key, opened_at)
              SELECT ?2, key, opened_at FROM palette_recent WHERE workspace_key = ?1",
+            "INSERT INTO decision (workspace_key, session, at, json, gap_from, missing)
+             SELECT ?2, session, at, json, gap_from, missing FROM decision
+             WHERE workspace_key = ?1 ORDER BY id",
+            "INSERT INTO decision_since (workspace_key, at)
+             SELECT ?2, at FROM decision_since WHERE workspace_key = ?1",
         ] {
             tx.execute(sql, params![old.as_str(), new.as_str()])?;
         }
@@ -1098,6 +1126,8 @@ fn forget_rows(conn: &Connection, key: &WorkspaceKey) -> Result<(), StateError> 
         "DELETE FROM session_file WHERE workspace_key = ?1",
         "DELETE FROM session_task WHERE workspace_key = ?1",
         "DELETE FROM palette_recent WHERE workspace_key = ?1",
+        "DELETE FROM decision WHERE workspace_key = ?1",
+        "DELETE FROM decision_since WHERE workspace_key = ?1",
     ] {
         conn.execute(sql, params![key.as_str()])?;
     }
@@ -1145,7 +1175,7 @@ mod tests {
             .conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 20);
+        assert_eq!(version, 21);
         for table in [
             "recent",
             "layout",
@@ -1815,6 +1845,41 @@ mod tests {
             &store.load_sessions(&a).unwrap()[1],
             StoredSession::Old { json, .. } if json == "two"
         ));
+    }
+
+    #[test]
+    fn a_version_20_database_gains_the_log_of_decisions_and_copies_take_it_along() {
+        use crate::decisions::NewDecision;
+        let key = WorkspaceKey::folder(Path::new("/nowhere/a"));
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let store = StateStore::open(dir.path()).unwrap();
+            save_parts(&store, &key, "s-1", 0, "one");
+            store
+                .conn
+                .execute_batch(
+                    "DROP TABLE decision; DROP TABLE decision_since; PRAGMA user_version = 20;",
+                )
+                .unwrap();
+        }
+        let store = StateStore::open(dir.path()).unwrap();
+        assert_eq!(ids(&store, &key), ["s-1"]);
+        let log = store.decision_log();
+        assert!(log.read(&key, 0, 7).unwrap().rows.is_empty());
+        let entry = NewDecision {
+            at: 8,
+            session: Some("s-1".into()),
+            json: "one".into(),
+        };
+        log.add(&key, vec![entry]);
+        log.run(8).unwrap();
+        let copy = WorkspaceKey::folder(Path::new("/nowhere/b"));
+        store.copy_workspace(&key, &copy).unwrap();
+        let copied = log.read(&copy, 0, 9).unwrap();
+        assert_eq!((copied.since, copied.rows.len()), (7, 1));
+        store.forget_workspace(&key).unwrap();
+        assert!(log.read(&key, 0, 9).unwrap().rows.is_empty());
+        assert_eq!(log.read(&copy, 0, 9).unwrap().rows.len(), 1);
     }
 
     /// Every table of version 13 is there and only the tasks' is new.

@@ -494,7 +494,8 @@ fn the_modes_of_codex_ask_nothing_without_the_switch(cx: &mut TestAppContext) {
     assert!(!present(cx, o.window, "dialog-confirm"));
     pick_mode(cx, &o, &id, "agent");
     assert!(!present(cx, o.window, "dialog-confirm"));
-    assert_eq!(mode_of(cx, &o, &id), "agent");
+    // The agent's answer to the first may come after the second was picked.
+    wait_until(cx, "the mode", |cx| mode_of(cx, &o, &id) == "agent");
 }
 
 /// US4: no card in the sandbox, one without it, and Deny still refuses.

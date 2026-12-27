@@ -19,6 +19,7 @@ pub mod between;
 pub mod comments;
 pub mod compose;
 mod conversation;
+pub mod decisions;
 pub mod drafts;
 mod driver;
 pub mod findings;

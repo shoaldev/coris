@@ -2155,6 +2155,7 @@ pub fn center_tab_id(tab: CenterTab) -> String {
         CenterTab::Rebase => "center-tab-Rebase".into(),
         CenterTab::Settings => "center-tab-Settings".into(),
         CenterTab::Compare => "center-tab-Compare".into(),
+        CenterTab::Decisions => "center-tab-Decisions".into(),
         CenterTab::Plan(id) => format!("center-tab-plan-{}", id.0),
         CenterTab::Diagram(id) => format!("center-tab-diagram-{}", id.0),
         CenterTab::Results(id) => format!("center-tab-results-{}", id.0),

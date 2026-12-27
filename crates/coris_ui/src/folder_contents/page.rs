@@ -376,8 +376,12 @@ impl Shell {
         let now = brings::read(&place.dir, &place.folder, &below);
         if now == seen {
             let answers = super::answers_to(now.runs(), true);
-            if let Err(e) = self.state.answer_contents(&place.folder, &answers) {
-                self.error_toast(format!("Could not save the answer: {e}"), cx);
+            let known = self.answers_for(&place.folder);
+            let new = |e: &&brings::Entry| known.get(&e.mark).is_none_or(|a| !a.allowed);
+            let count = now.runs().filter(new).count();
+            match self.state.answer_contents(&place.folder, &answers) {
+                Ok(()) => self.log_contents(&place.folder, count, cx),
+                Err(e) => self.error_toast(format!("Could not save the answer: {e}"), cx),
             }
             self.remember(&place.folder, &now);
             self.refresh_policies(cx);

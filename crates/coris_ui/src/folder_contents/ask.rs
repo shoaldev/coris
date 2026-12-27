@@ -335,9 +335,26 @@ impl Shell {
         if differs(&question.sides.borrow(), &now) {
             return self.open_question(question.asks.clone(), places, window, cx);
         }
+        // For the log of decisions (`094`), before the answers are saved.
+        let trust = matches!(question.asks, Asks::Trust { .. });
+        let logged = now.iter().map(|side| {
+            let folder = &side.place.folder;
+            let known = self.answers_for(folder);
+            let new = |e: &&brings::Entry| known.get(&e.mark).is_none_or(|a| !a.allowed);
+            let runs = side.contents.runs().filter(new).count();
+            (folder.clone(), self.is_trusted_folder(folder), runs)
+        });
+        let logged: Vec<_> = logged.collect();
         if let Err(error) = self.save_answers(&now, &question.asks, pick) {
             let text = format!("Could not save the answer: {error}");
             return self.error_toast(text, cx);
+        }
+        for (folder, trusted, runs) in logged {
+            match trust {
+                true if !trusted => self.log_trust(&folder, true, cx),
+                false if pick == Pick::Allow => self.log_contents(&folder, runs, cx),
+                _ => {}
+            }
         }
         match &question.asks {
             Asks::Trust { git, then, .. } => {

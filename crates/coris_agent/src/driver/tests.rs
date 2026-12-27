@@ -6815,3 +6815,255 @@ fn claude_code_is_told_which_files_are_closed() {
     let log = told(Wanted::No, &[]);
     assert!(log.contains("Read(//**/.env)") && !log.contains("denyRead"));
 }
+
+/// The log of decisions (`094` FR-013): one entry for each way a request
+/// can be decided, and for each call that never asked.
+mod decisions {
+    use serde_json::json;
+
+    use super::*;
+    use crate::decisions::{By, Entry as Logged, Kind, Lasts, Outcome, Place, Scope};
+    use crate::permissions::{Action, LayerSource, Mode, PermissionLayer, PermissionValues};
+
+    impl Harness {
+        fn logged(&self, id: &SessionId) -> Vec<Logged> {
+            let events = self.seen.iter().filter_map(|e| match e {
+                AgentEvent::Session {
+                    session,
+                    event: SessionEvent::Decided(entries),
+                } if session == id => Some(entries.clone()),
+                _ => None,
+            });
+            events.flatten().collect()
+        }
+    }
+
+    fn asks(command: &str) -> Script {
+        Script::new().on_prompt("*", vec![Step::ask_command("t1", command)])
+    }
+
+    /// The one entry of a turn that `permissions` decide.
+    fn decided(permissions: serde_json::Value, change: impl Fn(&mut Policy)) -> Logged {
+        let tmp = dir();
+        let mut h = Harness::new(asks("cargo test"));
+        h.ready();
+        let id = h.open(tmp.path());
+        let mut policy = policy_with(tmp.path(), permissions);
+        change(&mut policy);
+        h.process.set_policy(&id, policy);
+        decided_turn(&mut h, &id);
+        let logged = h.logged(&id);
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        assert_eq!(logged[0].kind, Kind::Command);
+        assert_eq!(logged[0].what, "cargo test");
+        assert_eq!(logged[0].place, Some(Place::Call("t1".into())));
+        logged[0].clone()
+    }
+
+    #[test]
+    fn each_setting_that_decides_is_named_with_its_scope() {
+        let none = |_: &mut Policy| {};
+        let rule = |kind: &str| json!({ "rules": [{ "kind": kind, "pattern": "cargo *" }] });
+        let run = Action::RunCommand;
+        let by_rule = By::Rules(vec![("cargo *".into(), Scope::User)]);
+        for (permissions, outcome, by) in [
+            (rule("allow"), Outcome::Allowed, by_rule.clone()),
+            (rule("deny"), Outcome::Denied, by_rule),
+            (
+                json!({ "run_command": "deny" }),
+                Outcome::Denied,
+                By::Action(run, Scope::User),
+            ),
+            (
+                json!({ "mode": "accept_edits", "run_command": "allow" }),
+                Outcome::Allowed,
+                By::Action(run, Scope::User),
+            ),
+            (
+                json!({ "mode": "auto" }),
+                Outcome::Allowed,
+                By::Mode(Mode::Auto, Scope::User),
+            ),
+        ] {
+            let entry = decided(permissions, none);
+            assert_eq!((entry.outcome, entry.by), (outcome, by));
+        }
+        let restricted = decided(json!({ "mode": "auto" }), |p| p.workdir_trusted = false);
+        assert_eq!(
+            (restricted.outcome, restricted.by),
+            (Outcome::Denied, By::Restricted)
+        );
+    }
+
+    #[test]
+    fn a_folders_and_the_workspaces_values_name_them() {
+        let parse = |v| PermissionLayer::parse(&v).0;
+        let folder = Path::new("/w/web");
+        let layers = [
+            (LayerSource::User, parse(json!({ "mode": "auto" }))),
+            (
+                LayerSource::Workspace,
+                parse(json!({ "run_command": "deny" })),
+            ),
+            (
+                LayerSource::Folder { trusted: true },
+                parse(json!({ "network": "allow" })),
+            ),
+        ];
+        let values = PermissionValues::combine(&layers, Some(folder));
+        assert_eq!(values.scope_of_mode(), Scope::User);
+        assert_eq!(values.scope_of(Action::RunCommand), Scope::Workspace);
+        let web = Scope::Folder(folder.into());
+        assert_eq!(values.scope_of(Action::Network), web);
+        assert_eq!(values.scope_of(Action::Edit), Scope::Default);
+        // A layer that may not loosen decides nothing where it is not stricter.
+        let weak = [
+            (LayerSource::User, parse(json!({ "edit": "deny" }))),
+            (LayerSource::Workspace, parse(json!({ "edit": "allow" }))),
+        ];
+        let values = PermissionValues::combine(&weak, None);
+        assert_eq!(values.scope_of(Action::Edit), Scope::User);
+    }
+
+    #[test]
+    fn a_command_in_the_sandbox_and_a_side_chat_say_so() {
+        let tmp = dir();
+        let ask = Step::ask_command("t1", "ls").input(json!({ "command": "ls" }));
+        let script = Script::new().on_prompt("*", vec![ask]);
+        let (mut h, id) = sandboxed("claude-code", script, Wanted::On, tmp.path());
+        let allow = json!({ "sandboxed_commands": "allow" });
+        h.process.set_policy(&id, policy_with(tmp.path(), allow));
+        decided_turn(&mut h, &id);
+        assert_eq!(h.logged(&id)[0].by, By::Sandbox);
+
+        let mut h = Harness::new(asks("ls"));
+        h.ready();
+        let id = h.open(tmp.path());
+        h.process.set_read_only(&id, true);
+        decided_turn(&mut h, &id);
+        let entry = &h.logged(&id)[0];
+        assert_eq!((entry.outcome, &entry.by), (Outcome::Denied, &By::SideChat));
+    }
+
+    #[test]
+    fn the_users_answers_say_how_long_they_hold() {
+        let tmp = dir();
+        for (option, outcome, by) in [
+            (Some("allow"), Outcome::Allowed, By::You(Lasts::Once)),
+            (Some("always"), Outcome::Allowed, By::You(Lasts::Always)),
+            (Some("deny"), Outcome::Denied, By::You(Lasts::Once)),
+            (None, Outcome::Denied, By::You(Lasts::Once)),
+        ] {
+            let mut h = Harness::new(asks("ls"));
+            h.ready();
+            let id = h.open(tmp.path());
+            h.process.prompt(&id, "go".into());
+            let request = h.pending_request(&id);
+            assert!(h.logged(&id).is_empty(), "nothing is decided yet");
+            let option = option.map(str::to_owned);
+            h.process.decide(&id, request.id, option);
+            h.until_state(&id, SessionState::Idle);
+            let logged = h.logged(&id);
+            assert_eq!(logged.len(), 1, "{logged:?}");
+            assert_eq!((logged[0].outcome, &logged[0].by), (outcome, &by));
+        }
+    }
+
+    #[test]
+    fn an_address_holds_for_the_session() {
+        let tmp = dir();
+        let ask = Step::ask_titled("n1", "example.com").input(json!({ "host": "example.com" }));
+        let script = Script::new().on_prompt("*", vec![ask]);
+        let (mut h, id) = sandboxed("claude-code", script, Wanted::On, tmp.path());
+        let settings = policy_with(tmp.path(), json!({}));
+        h.process.set_policy(&id, settings);
+        h.process.prompt(&id, "go".into());
+        let request = h.pending_request(&id);
+        h.process.decide(&id, request.id, Some("allow".into()));
+        h.until_state(&id, SessionState::Idle);
+        let entry = &h.logged(&id)[0];
+        assert_eq!(entry.kind, Kind::Fetch);
+        assert_eq!(entry.what, "example.com");
+        assert_eq!(entry.by, By::You(Lasts::Session));
+    }
+
+    #[test]
+    fn a_stopped_turn_cancels_and_nobody_decided() {
+        let tmp = dir();
+        let mut h = Harness::new(asks("ls"));
+        h.ready();
+        let id = h.open(tmp.path());
+        h.process.prompt(&id, "go".into());
+        h.pending_request(&id);
+        h.process.cancel(&id);
+        h.until_state(&id, SessionState::Idle);
+        let logged = h.logged(&id);
+        assert_eq!(logged.len(), 1, "{logged:?}");
+        assert_eq!(
+            (logged[0].outcome, &logged[0].by),
+            (Outcome::Cancelled, &By::Nobody)
+        );
+    }
+
+    #[test]
+    fn what_never_asked_reads_so_and_reading_is_left_out() {
+        let tmp = dir();
+        let done = ToolStatus::Completed;
+        let mut run = Step::tool("t2", ToolKind::Run, "Run", ToolStatus::Running);
+        if let Step::Tool { command, .. } = &mut run {
+            *command = Some("TOKEN=sk-0123456789abcdef git status".into());
+        }
+        let file = tmp.path().canonicalize().unwrap().join("src/a.rs");
+        let script = Script::new().on_prompt(
+            "*",
+            vec![
+                Step::tool("t1", ToolKind::Read, "Read a", done),
+                run,
+                Step::update("t2", Some(done), None),
+                // Told again when it was already logged.
+                Step::update("t2", Some(done), Some(&["late"])),
+                Step::tool("a1", ToolKind::Think, "Find tests", done).subagent("Explore", "x"),
+                Step::tool("t3", ToolKind::Edit, "Edit", done)
+                    .locations(vec![file])
+                    .parent("a1"),
+                Step::tool("t4", ToolKind::Fetch, "Fetch https://example.com", done),
+            ],
+        );
+        let mut h = Harness::new(script);
+        h.ready();
+        let id = h.open(tmp.path());
+        h.turn(&id, "go");
+        let logged = h.logged(&id);
+        let found: Vec<_> = (logged.iter()).map(|e| (e.kind, e.what.as_str())).collect();
+        assert_eq!(
+            found,
+            [
+                (Kind::Command, "TOKEN=‹redacted› git status"),
+                (Kind::Edit, "src/a.rs"),
+                (Kind::Fetch, "Fetch https://example.com"),
+            ]
+        );
+        for entry in &logged {
+            assert_eq!(entry.outcome, Outcome::NotAsked);
+            assert_eq!(entry.by, By::Nobody);
+        }
+        assert!(logged[1].subagent.is_some());
+    }
+
+    /// What was logged when it happened is not logged again with the chat.
+    #[test]
+    fn a_replayed_chat_is_not_logged() {
+        let tmp = dir();
+        let done = ToolStatus::Completed;
+        let replay = vec![Step::tool("t1", ToolKind::Run, "ls", done)];
+        let mut h = Harness::new(Script::new().supports_load(true, replay));
+        h.ready();
+        let id = SessionId::new();
+        let (dir, old) = (tmp.path().to_path_buf(), Some("fake-old".into()));
+        h.process
+            .open_after(id.clone(), dir, old, 0, true, Vec::new());
+        h.until_state(&id, SessionState::Idle);
+        assert_eq!(h.entries(&id).len(), 1);
+        assert!(h.logged(&id).is_empty());
+    }
+}

@@ -9,11 +9,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::PermissionKind;
+use crate::decisions::{By, Lasts, Origins, Scope};
 use crate::sandbox::Reach;
 use crate::secrets::{self, Names};
 
 /// The default mode for sessions (US1.2).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     #[default]
@@ -91,7 +92,8 @@ impl Level {
 
 /// The kinds of action of the page (US1.3): seven an agent asks for, and
 /// those between sessions, which Coris decides itself (`089`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Action {
     Read,
     /// Files that hold secrets, by their names (`093`).
@@ -359,6 +361,8 @@ pub struct PermissionValues {
     pub sandbox: bool,
     pub sandboxed_commands: SandboxedCommands,
     pub secret_files: Names,
+    /// Where each value is written, for the log (`094`).
+    pub(crate) origins: Origins,
 }
 
 impl Default for PermissionValues {
@@ -375,6 +379,7 @@ impl Default for PermissionValues {
             sandbox: false,
             sandboxed_commands: SandboxedCommands::AsRunCommand,
             secret_files: Names::own(),
+            origins: Origins::default(),
         }
     }
 }
@@ -394,18 +399,30 @@ impl PermissionValues {
 
     fn add(&mut self, source: LayerSource, layer: &PermissionLayer, folder: Option<&Path>) {
         let loosen = may_loosen(source);
+        let scope = match (source, folder) {
+            (LayerSource::User, _) => Scope::User,
+            (LayerSource::Folder { .. } | LayerSource::Added, Some(folder)) => {
+                Scope::Folder(folder.to_path_buf())
+            }
+            _ => Scope::Workspace,
+        };
         if let Some(mode) = layer.mode
             && (loosen || !mode.looser_than(self.mode))
         {
             self.mode = mode;
+            self.origins.mode = scope.clone();
         }
         for (i, level) in layer.actions.iter().enumerate() {
             if let Some(level) = *level {
+                let before = self.actions[i];
                 self.actions[i] = if loosen {
                     level
                 } else {
-                    self.actions[i].stricter(level)
+                    before.stricter(level)
                 };
+                if loosen || self.actions[i] != before {
+                    self.origins.actions.insert(Action::ALL[i], scope.clone());
+                }
             }
         }
         // A folder must not take away the limit that holds against it, not
@@ -431,13 +448,14 @@ impl PermissionValues {
             if !applies {
                 continue;
             }
-            let list = match rule.kind {
-                RuleKind::Deny => &mut self.deny,
-                RuleKind::Allow if loosen => &mut self.allow,
+            let (list, origins) = match rule.kind {
+                RuleKind::Deny => (&mut self.deny, &mut self.origins.deny),
+                RuleKind::Allow if loosen => (&mut self.allow, &mut self.origins.allow),
                 RuleKind::Allow => continue,
             };
             if !list.contains(&rule.pattern) {
                 list.push(rule.pattern.clone());
+                origins.insert(rule.pattern.clone(), scope.clone());
             }
         }
     }
@@ -459,8 +477,25 @@ impl PermissionValues {
             && self.mode.looser_than(mode)
         {
             self.mode = mode;
+            self.origins.mode = Scope::Default;
         }
         self
+    }
+
+    /// Where an action's level is written.
+    pub fn scope_of(&self, action: Action) -> Scope {
+        let scope = self.origins.actions.get(&action);
+        scope.cloned().unwrap_or_default()
+    }
+
+    /// Where the mode is written.
+    pub fn scope_of_mode(&self) -> Scope {
+        self.origins.mode.clone()
+    }
+
+    /// As what decided, for the log.
+    fn by_action(&self, action: Action) -> By {
+        By::Action(action, self.scope_of(action))
     }
 
     /// What Coris does with a call of its own tools (`089`): the level once
@@ -524,7 +559,7 @@ impl Policy {
     /// where they are stricter, as which folder a command touches cannot be
     /// known (`085` R11).
     pub fn add_folder(&mut self, root: PathBuf, layer: &PermissionLayer) {
-        self.values.add(LayerSource::Added, layer, None);
+        self.values.add(LayerSource::Added, layer, Some(&root));
         if !self.roots.iter().any(|(r, _)| *r == root) {
             self.roots.push((root, true));
         }
@@ -557,9 +592,9 @@ pub struct Call {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
-    Allow { reason: String },
+    Allow { reason: String, by: By },
     Ask,
-    Deny { reason: String },
+    Deny { reason: String, by: By },
 }
 
 impl Policy {
@@ -580,6 +615,7 @@ impl Policy {
             Level::Ask => Decision::Ask,
             Level::Deny => Decision::Deny {
                 reason: format!("Refused: {} is set to Deny", Action::Network.label()),
+                by: self.values.by_action(Action::Network),
             },
         }
     }
@@ -599,6 +635,7 @@ impl Policy {
             {
                 return Decision::Deny {
                     reason: "Refused: every action is set to Deny".into(),
+                    by: By::AllDenied,
                 };
             }
             PermissionKind::Other | PermissionKind::Plan => return Decision::Ask,
@@ -632,6 +669,7 @@ impl Policy {
                 if let Some(pattern) = values.deny.iter().find(|p| matches(p, command)) {
                     return Decision::Deny {
                         reason: format!("Refused by rule `{pattern}`"),
+                        by: By::Rules(vec![values.origins.denied(pattern)]),
                     };
                 }
             }
@@ -639,6 +677,7 @@ impl Policy {
         if let Some(action) = actions.iter().find(|a| values.level(**a) == Level::Deny) {
             return Decision::Deny {
                 reason: format!("Refused: {} is set to Deny", action.label()),
+                by: values.by_action(*action),
             };
         }
 
@@ -648,6 +687,7 @@ impl Policy {
         {
             return Decision::Deny {
                 reason: format!("{folder} is restricted. Trust it in Settings › Permissions"),
+                by: By::Restricted,
             };
         }
 
@@ -658,6 +698,7 @@ impl Policy {
             Secrets::Allowed => {
                 return Decision::Allow {
                     reason: "Allowed for this session".to_owned(),
+                    by: By::You(Lasts::Session),
                 };
             }
         }
@@ -688,6 +729,7 @@ impl Policy {
                 let list: Vec<String> = patterns.iter().map(|p| format!("`{p}`")).collect();
                 return Decision::Allow {
                     reason: format!("Allowed by rule {}", list.join(", ")),
+                    by: By::Rules(patterns.iter().map(|p| values.origins.allowed(p)).collect()),
                 };
             }
         }
@@ -714,10 +756,20 @@ impl Policy {
                     }
                     _ => format!("Allowed: {} is set to Allow", base.label()),
                 },
+                by: match values.mode {
+                    _ if sandboxed => By::Sandbox,
+                    mode @ (Mode::Auto | Mode::AcceptEdits)
+                        if mode == Mode::Auto || base == Action::Edit =>
+                    {
+                        By::Mode(mode, values.scope_of_mode())
+                    }
+                    _ => values.by_action(base),
+                },
             },
             Level::Ask => Decision::Ask,
             Level::Deny => Decision::Deny {
                 reason: format!("Refused: {} is set to Deny", base.label()),
+                by: values.by_action(base),
             },
         }
     }
@@ -1125,7 +1177,8 @@ mod tests {
                 assert_eq!(
                     decide(&all, secrets),
                     Decision::Deny {
-                        reason: "Refused: Read secret files is set to Deny".into()
+                        reason: "Refused: Read secret files is set to Deny".into(),
+                        by: By::Action(Action::ReadSecrets, Scope::Default),
                     }
                 );
             }
@@ -1349,7 +1402,8 @@ mod tests {
         assert_eq!(
             p.decide(&command("rm -rf build")),
             Decision::Deny {
-                reason: "Refused by rule `rm -rf *`".into()
+                reason: "Refused by rule `rm -rf *`".into(),
+                by: By::Rules(vec![("rm -rf *".into(), Scope::User)]),
             }
         );
         assert!(denied(&p.decide(&command("echo $(rm -rf x)"))));
@@ -1365,7 +1419,8 @@ mod tests {
         assert_eq!(
             p.decide(&command("cargo test -p x")),
             Decision::Allow {
-                reason: "Allowed by rule `cargo test *`".into()
+                reason: "Allowed by rule `cargo test *`".into(),
+                by: By::Rules(vec![("cargo test *".into(), Scope::User)]),
             }
         );
         assert_eq!(p.decide(&command("cargo build")), Decision::Ask);
@@ -1418,6 +1473,7 @@ mod tests {
         let p = policy(values(json!({ "mode": "auto" })), false);
         let restricted = Decision::Deny {
             reason: "api is restricted. Trust it in Settings › Permissions".into(),
+            by: By::Restricted,
         };
         assert_eq!(p.decide(&call(PermissionKind::Edit, "a.rs")), restricted);
         assert_eq!(p.decide(&command("ls")), restricted);
@@ -1478,7 +1534,8 @@ mod tests {
         assert_eq!(
             d,
             Decision::Deny {
-                reason: "web is restricted. Trust it in Settings › Permissions".into()
+                reason: "web is restricted. Trust it in Settings › Permissions".into(),
+                by: By::Restricted,
             }
         );
         assert!(allowed(
@@ -1732,11 +1789,11 @@ mod tests {
             "sandboxed_commands": "allow",
             "rules": [{ "kind": "deny", "pattern": "rm *" }]
         }));
-        let reason = "Allowed: in the sandbox".to_owned();
+        let (reason, by) = ("Allowed: in the sandbox".to_owned(), By::Sandbox);
         let inside = |line| sandboxed(line, Reach::Inside, &[]);
         assert_eq!(
             p.decide(&inside("cargo test $(x)")),
-            Decision::Allow { reason }
+            Decision::Allow { reason, by }
         );
         assert_eq!(p.decide(&command("cargo test")), Decision::Ask);
         assert!(denied(&p.decide(&inside("rm -rf x"))));

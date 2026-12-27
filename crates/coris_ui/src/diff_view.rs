@@ -1419,6 +1419,7 @@ impl Shell {
             CenterTab::Settings => self.settings_tab,
             CenterTab::Rebase => self.rebase.is_some(),
             CenterTab::Compare => self.compare.is_some(),
+            CenterTab::Decisions => self.decisions.tab.is_some(),
             CenterTab::Plan(id) => self.has_plan_tab(id),
             CenterTab::Diagram(id) => self.diagram_tab(id).is_some(),
             CenterTab::Results(id) => self.results_tab(id).is_some(),

@@ -42,6 +42,7 @@ pub(crate) mod between;
 #[cfg(test)]
 mod between_tests;
 mod checkpoints;
+mod decisions;
 mod drafts;
 pub(crate) mod findings;
 mod folders;
@@ -87,6 +88,8 @@ pub enum AgentSessionsEvent {
         path: PathBuf,
         text: String,
     },
+    /// For the log of decisions (`094`).
+    Decided(Vec<coris_agent::decisions::Entry>),
     /// A code review came, or one changed (`087`): its places are followed.
     Reviewed(SessionId),
     /// A file an agent changed: a clean open tab reloads.
@@ -2083,6 +2086,9 @@ impl AgentSessions {
         event: SessionEvent,
         cx: &mut Context<Self>,
     ) {
+        if let SessionEvent::Decided(entries) = event {
+            return self.decided(agent, id, entries, cx);
+        }
         if self.draft_event(id, &event, cx)
             || self.side_event(id, &event)
             || self.resolver_event(id, &event, cx)
@@ -2403,6 +2409,7 @@ impl AgentSessions {
             // Taken before this match.
             SessionEvent::McpInit(_)
             | SessionEvent::SessionCall { .. }
+            | SessionEvent::Decided(_)
             | SessionEvent::CallGone(_) => {}
             SessionEvent::McpNotice(notice) => session.mcp.notices.push(notice),
             // Changes stay undecided across turns until the user decides
@@ -4682,6 +4689,7 @@ impl crate::Shell {
                 };
                 self.agents.read(cx).answer_write(agent, *request, written);
             }
+            AgentSessionsEvent::Decided(entries) => self.log_decisions(entries.clone(), cx),
             AgentSessionsEvent::Reviewed(id) => self.follow_findings(id, Duration::ZERO, cx),
             AgentSessionsEvent::FileChanged(path) => {
                 self.findings_touched(|p| p == path, findings::EDIT_REST, cx);
@@ -6144,8 +6152,10 @@ impl crate::Shell {
             SaveStep::Delete(ids) => {
                 for id in ids {
                     let key: WorkspaceKey = key.clone();
+                    self.decisions.log.delete_session(&key, &id.0);
                     self.session_writer.push(Job::Delete { key, id: id.0 });
                 }
+                self.forget_decisions(cx);
             }
         }
         true
@@ -6198,6 +6208,7 @@ impl crate::Shell {
             a.tasks_end_with_coris();
             a.mark_all_dirty();
         });
+        self.close_decisions(cx);
         self.flush_sessions(cx);
         self.agents.update(cx, |a, _| a.shutdown_all());
         crate::adapter_updates::sweep_later(cx);

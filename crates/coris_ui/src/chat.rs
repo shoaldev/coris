@@ -55,6 +55,8 @@ pub struct GroupBar<'a> {
     pub settings: bool,
     /// The Compare tab's task title, while it is open (`066`).
     pub compare: Option<String>,
+    /// The Decisions tab is open (`094`).
+    pub decisions: bool,
     /// The session split, while open: whether it shows the right sidebar.
     pub split: Option<bool>,
     pub scroll: &'a ScrollHandle,
@@ -128,6 +130,7 @@ fn tab_bar(
         rebase,
         settings,
         compare,
+        decisions,
         split,
         scroll,
     } = bar;
@@ -278,6 +281,34 @@ fn tab_bar(
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 cx.stop_propagation();
                                 this.close_compare(cx);
+                            }))
+                            .test_support(),
+                    )
+                    .test_support(),
+            )
+        })
+        .when(decisions, |bar| {
+            bar.child(
+                center_tab(CenterTab::Decisions, active, focused, cx)
+                    .child(codicon(
+                        Codicon::History,
+                        theme::ICON_SIZE_SMALL - 1.,
+                        match active == CenterTab::Decisions {
+                            true => theme::PRIMARY,
+                            false => theme::MUTED,
+                        },
+                    ))
+                    .child("Decisions")
+                    .child(
+                        div()
+                            .id("center-tab-Decisions-close")
+                            .ml(size(theme::SPACE_4))
+                            .text_color(color(theme::MUTED))
+                            .cursor_pointer()
+                            .child("\u{d7}")
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.close_decisions_tab(cx);
                             }))
                             .test_support(),
                     )

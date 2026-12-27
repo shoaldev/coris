@@ -18,7 +18,7 @@ use ignore::WalkBuilder;
 use serde_json::{Map, Value};
 
 use mark::Hash;
-pub use show::plain;
+pub use show::{plain, whole};
 
 /// Limits of one reading (research R7).
 const MAX_FILES: usize = 2_000;

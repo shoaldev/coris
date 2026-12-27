@@ -14,9 +14,9 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     Anchor, AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, EventEmitter,
     FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Pixels,
-    Render, Role, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, TestSupportExt as _, UniformListScrollHandle, Window, anchored, div, point, px,
-    uniform_list,
+    Render, Role, ScrollHandle, ScrollStrategy, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, TestSupportExt as _, UniformListScrollHandle, Window, anchored, div,
+    point, px, uniform_list,
 };
 
 use crate::icons::{Codicon, codicon};
@@ -107,6 +107,8 @@ pub(crate) struct SelectMenu {
     list: Option<FontList>,
     /// The row Enter takes; "Choose a font…" is the one after the last.
     at: Option<usize>,
+    /// Of the short menu, which can be long as well (`094`).
+    scroll: ScrollHandle,
     /// The start of a name typed so far, in the short menu.
     typed: String,
     pub focus: FocusHandle,
@@ -136,6 +138,7 @@ impl SelectMenu {
             choices,
             list: None,
             at: None,
+            scroll: ScrollHandle::new(),
             typed: String::new(),
             focus,
             _fonts: fonts,
@@ -185,8 +188,9 @@ impl SelectMenu {
         }
         self.at = Some(at);
         self.typed.clear();
-        if let Some(list) = &self.list {
-            list.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
+        match &self.list {
+            Some(list) => list.scroll.scroll_to_item(at, ScrollStrategy::Nearest),
+            None => self.scroll.scroll_to_item(at),
         }
         cx.notify();
     }
@@ -200,6 +204,7 @@ impl SelectMenu {
             let is = |r: &Row| !r.disabled && r.name.to_lowercase().starts_with(&start);
             if let Some(at) = rows.iter().position(is) {
                 self.at = Some(at);
+                self.scroll.scroll_to_item(at);
                 self.typed = start;
                 cx.notify();
                 return;
@@ -416,6 +421,10 @@ impl Render for SelectMenu {
                     .map(|(at, row)| self.row(at, row, cx))
                     .collect();
                 div()
+                    .id("select-rows")
+                    .max_h(size(theme::SELECT_MAX_HEIGHT))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .flex()
                     .flex_col()
                     .children(rows)
@@ -460,9 +469,13 @@ impl Render for SelectMenu {
 }
 
 /// `menu` over the window, below the chip at `chip` or above it when there is
-/// no room. A click beside it or a scroll closes it, and a click does nothing
+/// no room, in line with its left or its right end. A click beside it or a scroll closes it, and a click does nothing
 /// else.
-pub(crate) fn overlay(menu: &Entity<SelectMenu>, chip: Bounds<Pixels>) -> AnyElement {
+pub(crate) fn overlay(menu: &Entity<SelectMenu>, chip: Bounds<Pixels>, left: bool) -> AnyElement {
+    let (below, corner) = match left {
+        true => (Anchor::BottomLeft, Anchor::TopLeft),
+        false => (Anchor::BottomRight, Anchor::TopRight),
+    };
     let close = |menu: &Entity<SelectMenu>| {
         let menu = menu.clone();
         move |cx: &mut App| menu.update(cx, |_, cx| cx.emit(SelectEvent::Close))
@@ -483,8 +496,8 @@ pub(crate) fn overlay(menu: &Entity<SelectMenu>, chip: Bounds<Pixels>) -> AnyEle
         )
         .child(
             anchored()
-                .attach(chip, Anchor::BottomRight)
-                .anchor(Anchor::TopRight)
+                .attach(chip, below)
+                .anchor(corner)
                 .offset(point(px(0.), size(theme::SPACE_4)))
                 .child(menu.clone()),
         )

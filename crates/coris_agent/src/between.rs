@@ -79,7 +79,7 @@ pub enum SessionCall {
 }
 
 impl SessionCall {
-    fn action(&self) -> Option<Action> {
+    pub(crate) fn action(&self) -> Option<Action> {
         Some(match self {
             SessionCall::List | SessionCall::Read { .. } => Action::SessionRead,
             SessionCall::Message { .. } => Action::SessionMessage,
