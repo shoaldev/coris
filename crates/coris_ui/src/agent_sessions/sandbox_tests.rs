@@ -204,7 +204,9 @@ fn codex_starts_again_for_its_sandbox(cx: &mut TestAppContext) {
             }))
         })
     });
-    let knows = |cx: &mut TestAppContext| cx.update(|cx| agents.read(cx).told_sandbox);
+    let knows = |cx: &mut TestAppContext| {
+        cx.update(|cx| agents.read(cx).told_sandbox.as_ref().map(|t| t.0))
+    };
     let first = codex_session(cx, &o, "go");
     wait_idle(cx, &o, &first);
     let second = codex_session(cx, &o, "wait");

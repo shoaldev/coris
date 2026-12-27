@@ -36,6 +36,7 @@ fn spawn(id: &str, program: &str, args: &[String], cwd: &Path) -> Spawn {
         suggestions: true,
         trust: Default::default(),
         sandbox: None,
+        secrets: Default::default(),
     }
 }
 

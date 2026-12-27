@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::PermissionKind;
 use crate::sandbox::Reach;
+use crate::secrets::{self, Names};
 
 /// The default mode for sessions (US1.2).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,11 +89,13 @@ impl Level {
     }
 }
 
-/// The kinds of action of the page (US1.3): six an agent asks for, and four
-/// between sessions, which Coris decides itself (`089`).
+/// The kinds of action of the page (US1.3): seven an agent asks for, and
+/// those between sessions, which Coris decides itself (`089`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Read,
+    /// Files that hold secrets, by their names (`093`).
+    ReadSecrets,
     Edit,
     RunCommand,
     Network,
@@ -106,10 +109,11 @@ pub enum Action {
 }
 
 impl Action {
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 12;
 
     pub const ALL: [Action; Action::COUNT] = [
         Action::Read,
+        Action::ReadSecrets,
         Action::Edit,
         Action::RunCommand,
         Action::Network,
@@ -135,17 +139,21 @@ impl Action {
     }
 
     /// Asks each time: Allow cannot be set, and no mode turns it on (`089`
-    /// FR-007, `090` FR-003).
+    /// FR-007, `090` FR-003, `093` FR-001).
     pub fn never_allow(self) -> bool {
         matches!(
             self,
-            Action::SessionMessage | Action::SessionArchive | Action::SessionSplit
+            Action::ReadSecrets
+                | Action::SessionMessage
+                | Action::SessionArchive
+                | Action::SessionSplit
         )
     }
 
     pub fn key(self) -> &'static str {
         match self {
             Action::Read => "read",
+            Action::ReadSecrets => "read_secrets",
             Action::Edit => "edit",
             Action::RunCommand => "run_command",
             Action::Network => "network",
@@ -162,6 +170,7 @@ impl Action {
     pub fn label(self) -> &'static str {
         match self {
             Action::Read => "Read files in the workspace",
+            Action::ReadSecrets => "Read secret files",
             Action::Edit => "Edit files in the workspace",
             Action::RunCommand => "Run terminal commands",
             Action::Network => "Use the network",
@@ -229,6 +238,8 @@ pub struct PermissionLayer {
     /// Commands run in the agent's sandbox (`092`).
     pub sandbox: Option<bool>,
     pub sandboxed_commands: Option<SandboxedCommands>,
+    /// Patterns of files that hold secrets, `!` before those that do not.
+    pub secret_files: Vec<String>,
 }
 
 impl PermissionLayer {
@@ -278,6 +289,24 @@ impl PermissionLayer {
                     problems.push(format!("permissions.sandboxed_commands: unknown value {v}"));
                     SandboxedCommands::AsRunCommand
                 }));
+        }
+        match table.get("secret_files") {
+            None => {}
+            Some(Value::Array(patterns)) => {
+                for (i, v) in patterns.iter().enumerate() {
+                    let pattern = v.as_str().map(str::trim);
+                    match pattern.map(|p| (p, secrets::problem(p))) {
+                        Some((pattern, None)) => layer.secret_files.push(pattern.to_owned()),
+                        Some((_, Some(problem))) => {
+                            problems.push(format!("permissions.secret_files[{i}]: {problem}"));
+                        }
+                        None => {
+                            problems.push(format!("permissions.secret_files[{i}]: must be a text"))
+                        }
+                    }
+                }
+            }
+            Some(_) => problems.push("permissions.secret_files: must be a list".to_owned()),
         }
         match table.get("rules") {
             None => {}
@@ -329,6 +358,7 @@ pub struct PermissionValues {
     pub deny: Vec<String>,
     pub sandbox: bool,
     pub sandboxed_commands: SandboxedCommands,
+    pub secret_files: Names,
 }
 
 impl Default for PermissionValues {
@@ -344,6 +374,7 @@ impl Default for PermissionValues {
             deny: Vec::new(),
             sandbox: false,
             sandboxed_commands: SandboxedCommands::AsRunCommand,
+            secret_files: Names::own(),
         }
     }
 }
@@ -388,6 +419,9 @@ impl PermissionValues {
             && (loosen || commands == SandboxedCommands::AsRunCommand)
         {
             self.sandboxed_commands = commands;
+        }
+        for pattern in &layer.secret_files {
+            self.secret_files.add(pattern, source == LayerSource::User);
         }
         for rule in &layer.rules {
             let applies = match (&rule.folder, source) {
@@ -497,6 +531,16 @@ impl Policy {
     }
 }
 
+/// Whether a request is to read files that hold secrets (`093`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Secrets {
+    #[default]
+    None,
+    Asks,
+    /// The user allowed each of them for the session.
+    Allowed,
+}
+
 /// One permission request, in Coris's terms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Call {
@@ -508,6 +552,7 @@ pub struct Call {
     pub reach: Reach,
     /// The addresses it reaches for, as far as the agent names them.
     pub hosts: Vec<String>,
+    pub secrets: Secrets,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -519,7 +564,8 @@ pub enum Decision {
 
 impl Policy {
     /// FR-006, in order: Deny rules and actions set to Deny; restricted
-    /// folders; a command that leaves the sandbox, which asks (`092`); edits
+    /// folders; a secret file, which asks (`093`); a command that leaves the
+    /// sandbox, which asks (`092`); edits
     /// of what a folder brings for agents, which ask (`091`); Allow rules;
     /// commands in the sandbox, when the user lets them; the mode over the
     /// actions; else ask.
@@ -548,7 +594,7 @@ impl Policy {
             PermissionKind::Other | PermissionKind::Plan
                 if Action::ALL
                     .iter()
-                    .filter(|a| !a.between_sessions())
+                    .filter(|a| !a.between_sessions() && **a != Action::ReadSecrets)
                     .all(|a| values.level(*a) == Level::Deny) =>
             {
                 return Decision::Deny {
@@ -576,6 +622,10 @@ impl Policy {
             actions.push(Action::OutsideWorkspace);
         }
 
+        if call.secrets != Secrets::None {
+            actions.push(Action::ReadSecrets);
+        }
+
         // 1. Deny rules, then actions set to Deny.
         if let Some(split) = &split {
             for command in split.commands.iter().chain(&split.inner) {
@@ -601,18 +651,29 @@ impl Policy {
             };
         }
 
-        // 3. What was allowed for work within the limit is no yes for work
+        // 3. No mode and no rule opens a secret file.
+        match call.secrets {
+            Secrets::None => {}
+            Secrets::Asks => return Decision::Ask,
+            Secrets::Allowed => {
+                return Decision::Allow {
+                    reason: "Allowed for this session".to_owned(),
+                };
+            }
+        }
+
+        // 4. What was allowed for work within the limit is no yes for work
         // outside of it.
         if call.reach == Reach::Leaves {
             return Decision::Ask;
         }
 
-        // 4. What agents run by themselves is not changed behind the user.
+        // 5. What agents run by themselves is not changed behind the user.
         if call.kind == PermissionKind::Edit && paths.iter().any(|p| self.is_guarded(p)) {
             return Decision::Ask;
         }
 
-        // 5. Allow rules: every command of a plain line must match one.
+        // 6. Allow rules: every command of a plain line must match one.
         if let Some(split) = &split
             && !split.opaque
             && !split.commands.is_empty()
@@ -631,13 +692,13 @@ impl Policy {
             }
         }
 
-        // 6. The sandbox holds what the command does; what else the call is
+        // 7. The sandbox holds what the command does; what else the call is
         // about keeps its own level.
         let sandboxed = base == Action::RunCommand
             && call.reach == Reach::Inside
             && values.sandboxed_commands == SandboxedCommands::Allow;
 
-        // 7. The mode over the actions.
+        // 8. The mode over the actions.
         let level = actions
             .iter()
             .filter(|a| !(sandboxed && **a == Action::RunCommand))
@@ -755,7 +816,7 @@ fn is_push(command: &str) -> bool {
 }
 
 /// Removes `.` and folds `..` without touching the disk.
-fn normalize(path: &Path) -> PathBuf {
+pub(crate) fn normalize(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {
@@ -1003,6 +1064,74 @@ mod tests {
         }
     }
 
+    fn names(patterns: &[&str], user: bool) -> Vec<String> {
+        let source = match user {
+            true => LayerSource::User,
+            false => LayerSource::Folder { trusted: true },
+        };
+        let layer = layer(json!({ "secret_files": patterns }));
+        let values = PermissionValues::combine(&[(source, layer)], None);
+        let own: Vec<String> = Names::own().patterns().collect();
+        values
+            .secret_files
+            .patterns()
+            .filter(|p| !own.contains(p))
+            .collect()
+    }
+
+    #[test]
+    fn a_folder_adds_secret_files_and_takes_none_away() {
+        assert_eq!(names(&["a.txt", "!b.pem"], true), ["a.txt", "!b.pem"]);
+        assert_eq!(names(&["a.txt", "!b.pem"], false), ["a.txt"]);
+        let (_, problems) = PermissionLayer::parse(&json!({
+            "secret_files": ["ok", "../x", 3], "read_secrets": "allow",
+        }));
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        assert!(
+            !PermissionLayer::parse(&json!({ "secret_files": "x" }))
+                .1
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_secret_file_asks_whatever_is_allowed() {
+        let read = |secrets| Call {
+            kind: PermissionKind::Read,
+            command: None,
+            paths: vec![".env".into()],
+            secrets,
+            ..command("")
+        };
+        for mode in Mode::ALL {
+            let mut all = PermissionValues {
+                mode,
+                actions: [Level::Allow; Action::COUNT],
+                allow: vec!["*".into()],
+                ..PermissionValues::default()
+            };
+            let decide = |all: &PermissionValues, s| policy(all.clone(), true).decide(&read(s));
+            assert_eq!(decide(&all, Secrets::Asks), Decision::Ask);
+            assert!(matches!(
+                decide(&all, Secrets::None),
+                Decision::Allow { .. }
+            ));
+            assert!(matches!(
+                decide(&all, Secrets::Allowed),
+                Decision::Allow { .. }
+            ));
+            all.actions[Action::ReadSecrets.index()] = Level::Deny;
+            for secrets in [Secrets::Asks, Secrets::Allowed] {
+                assert_eq!(
+                    decide(&all, secrets),
+                    Decision::Deny {
+                        reason: "Refused: Read secret files is set to Deny".into()
+                    }
+                );
+            }
+        }
+    }
+
     fn command(line: &str) -> Call {
         Call {
             kind: PermissionKind::Command,
@@ -1010,6 +1139,7 @@ mod tests {
             paths: Vec::new(),
             reach: Reach::Open,
             hosts: Vec::new(),
+            secrets: Secrets::None,
         }
     }
 
@@ -1036,6 +1166,7 @@ mod tests {
             paths: vec![PathBuf::from(path)],
             reach: Reach::Open,
             hosts: Vec::new(),
+            secrets: Secrets::None,
         }
     }
 
@@ -1417,6 +1548,7 @@ mod tests {
             paths: Vec::new(),
             reach: Reach::Open,
             hosts: Vec::new(),
+            secrets: Secrets::None,
         };
         assert_eq!(p.decide(&other), Decision::Ask);
         // No setting approves a plan (`069` FR-002).
@@ -1431,6 +1563,7 @@ mod tests {
             paths: Vec::new(),
             reach: Reach::Open,
             hosts: Vec::new(),
+            secrets: Secrets::None,
         };
         assert!(allowed(&p.decide(&fetch)));
         let deny = policy(values(json!({ "mode": "auto", "network": "deny" })), true);

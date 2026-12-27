@@ -514,6 +514,9 @@ pub struct McpLaunch {
     pub refused: bool,
     /// What is wanted of the agent's sandbox (`092`).
     pub sandbox: crate::sandbox::Wish,
+    /// What Claude Code is told of the secret files (`093`), set by the
+    /// driver when the session opens.
+    pub secrets: crate::secrets::Told,
 }
 
 /// What the folder brings now, as the driver opens sessions again by itself,

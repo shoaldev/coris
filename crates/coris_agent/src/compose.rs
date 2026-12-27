@@ -211,6 +211,9 @@ pub struct ResolvedContext {
     pub uri: String,
     /// `None` means the item is sent as a link.
     pub text: Option<String>,
+    /// The text of a secret file instead (`093`): sent, and never saved.
+    #[serde(skip)]
+    pub secret: Option<String>,
 }
 
 /// What the agent accepts in a prompt (research R1).
@@ -440,6 +443,16 @@ pub fn changes_base(worktree_base: Option<&str>) -> &str {
     worktree_base.unwrap_or("HEAD")
 }
 
+impl Mention {
+    /// The file it points at.
+    pub fn file(&self) -> Option<&Path> {
+        match &self.target {
+            MentionTarget::Path(path) | MentionTarget::Range { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+}
+
 /// A mention read at Send, as what the agent gets (research R4, R11). A URL
 /// never reads its input and goes as a link; a target that is gone is
 /// `MentionGone`.
@@ -453,6 +466,7 @@ pub fn resolve_mention(
         mention_index: index,
         uri,
         text,
+        secret: None,
     };
     match (&mention.target, input) {
         (MentionTarget::Url(url), _) => Ok(resolved(url.clone(), None)),
@@ -807,13 +821,12 @@ pub fn compose_prompt(
                 });
             }
             MentionKind::File | MentionKind::FileRange | MentionKind::Symbol => {
-                if caps.embedded_context {
-                    let Some(ResolvedContext {
-                        uri,
-                        text: Some(text),
-                        ..
-                    }) = resolved
-                    else {
+                let text = resolved.and_then(|r| r.text.as_ref().or(r.secret.as_ref()));
+                // A secret file that waited in the queue while Coris was
+                // closed is named only.
+                let waited = resolved.is_some() && text.is_none();
+                if caps.embedded_context && !waited {
+                    let (Some(ResolvedContext { uri, .. }), Some(text)) = (resolved, text) else {
                         return Err(ComposeError::MentionGone(index));
                     };
                     parts.push(PromptPart::Embedded {
@@ -1143,6 +1156,7 @@ mod tests {
             mention_index: 0,
             uri: "file:///work/a.rs".into(),
             text: Some("fn a() {}".into()),
+            secret: None,
         }];
         let parts = compose_prompt(&m, ALL).unwrap();
         assert!(matches!(&parts[1], PromptPart::Embedded { text, .. } if text == "fn a() {}"));
@@ -1174,6 +1188,7 @@ mod tests {
                 mention_index: 0,
                 uri: "coris://x".into(),
                 text: Some("body".into()),
+                secret: None,
             }];
             let parts = compose_prompt(&m, ALL).unwrap();
             assert!(

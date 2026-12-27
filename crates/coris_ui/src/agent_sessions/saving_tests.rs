@@ -63,6 +63,7 @@ fn ran(id: usize, output: String) -> Entry {
         parent: None,
         mcp: None,
         pictures: vec![],
+        secret: false,
     })
 }
 

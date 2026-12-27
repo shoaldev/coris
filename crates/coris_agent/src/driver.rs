@@ -92,6 +92,8 @@ pub enum SessionEvent {
         before: Option<String>,
         after: Option<String>,
         source: ChangeSource,
+        /// Of a secret file: the review does not save it (`093`).
+        secret: bool,
     },
     AgentSessionId(String),
     /// Remote Control went on, or off with `None` (`040`).
@@ -986,6 +988,10 @@ impl AgentProcess {
 
     /// What Coris answers on the session's behalf from now on (`015` R2).
     pub fn set_policy(&self, session: &SessionId, policy: Policy) {
+        let folders = policy.roots.iter().map(|(root, _)| root.clone());
+        let folders = folders.chain([policy.workdir.clone()]).collect();
+        self.traffic
+            .hide_files(policy.values.secret_files.clone(), folders);
         self.send(AgentCommand::SetPolicy {
             session: session.clone(),
             policy: Box::new(policy),
@@ -1144,6 +1150,7 @@ fn run(
                     forks: HashMap::new(),
                     mcp: HashMap::new(),
                     folders: HashMap::new(),
+                    allowed: HashMap::new(),
                     buffered: HashMap::new(),
                     permissions: HashMap::new(),
                     questions: HashMap::new(),
@@ -1434,6 +1441,8 @@ struct Session {
     tasks: crate::TaskList,
     /// Sub-agents that run in the background.
     background_agents: usize,
+    /// The secret files its commands cannot read, as the agent was told.
+    closed: Vec<String>,
 }
 
 impl Session {
@@ -1472,6 +1481,9 @@ struct PendingCut {
 }
 
 struct PendingPermission {
+    /// The secret files it is about, and the agent's own yes to them, which
+    /// it gets also when they are allowed for the session (`093` R7).
+    secrets: Option<(Vec<PathBuf>, String)>,
     session: SessionId,
     options: Vec<crate::PermissionOption>,
     reply: Reply<Option<String>>,
@@ -1525,6 +1537,8 @@ struct Driver {
     /// The folders each session works in beside its own (`085`), as the
     /// agent has them: trusted, and there when they were added.
     folders: HashMap<SessionId, Vec<PathBuf>>,
+    /// The secret files the user allowed for a session (`093`).
+    allowed: HashMap<SessionId, Vec<PathBuf>>,
     /// Updates for an agent session id not yet known (R2).
     buffered: HashMap<String, Vec<AgentUpdate>>,
     permissions: HashMap<RequestId, PendingPermission>,
@@ -1688,6 +1702,16 @@ impl Driver {
     fn apply(&mut self, id: &SessionId, mut update: Update) {
         if let Update::ToolCall(fields) | Update::ToolCallUpdate(fields) = &mut update {
             self.locate_findings(id, fields);
+            let mut secret = fields
+                .locations
+                .iter()
+                .flatten()
+                .any(|p| self.is_secret(id, p));
+            for diff in fields.diffs.iter_mut().flatten() {
+                diff.secret = self.is_secret(id, &diff.path);
+                secret |= diff.secret;
+            }
+            fields.secret = secret;
         }
         let Some(session) = self.sessions.get_mut(id) else {
             return;
@@ -1698,6 +1722,22 @@ impl Driver {
             return;
         }
         self.emit_changes(id, changes);
+    }
+
+    /// Whether a file of `id` is secret, by its name or as a link to one
+    /// (`093` FR-005).
+    fn is_secret(&self, id: &SessionId, path: &Path) -> bool {
+        self.sessions.get(id).is_some_and(|session| {
+            let names = &session.policy.values.secret_files;
+            let roots = roots(&session.workdir, self.folders.get(id));
+            names.leads_to_secret(&session.workdir.join(path), &roots)
+        })
+    }
+
+    fn is_allowed(&self, id: &SessionId, path: &Path) -> bool {
+        self.allowed
+            .get(id)
+            .is_some_and(|a| a.iter().any(|p| p == path))
     }
 
     /// Where the findings of a list point, and what is needed to follow
@@ -2259,7 +2299,38 @@ impl Driver {
             launch.own_id = Some(server);
         }
         launch.look_again();
+        launch.secrets = self.secrets_of(id, &launch.sandbox);
+        if let Some(session) = self.sessions.get_mut(id) {
+            session.closed = launch.secrets.closed.clone();
+        }
         launch
+    }
+
+    /// What Claude Code is told of the secret files when the session opens.
+    /// Codex learns it when its process starts.
+    fn secrets_of(&self, id: &SessionId, wish: &sandbox::Wish) -> crate::secrets::Told {
+        let session = self.sessions.get(id);
+        let Some(session) = session.filter(|_| self.agent == sandbox::CLAUDE) else {
+            return Default::default();
+        };
+        let roots = roots(&session.workdir, self.folders.get(id));
+        wish.secrets.told(&roots, wish.is_on(), &wish.opened)
+    }
+
+    /// A secret file is there now that its commands can read. Not while
+    /// something runs that opening the session again would end.
+    fn has_new_secret(&self, id: &SessionId) -> bool {
+        let (Some(launch), Some(session)) = (self.mcp.get(id), self.sessions.get(id)) else {
+            return false;
+        };
+        if !launch.sandbox.is_on()
+            || session.in_turn()
+            || session.tasks.running_count() + session.background_agents > 0
+        {
+            return false;
+        }
+        let now = self.secrets_of(id, &launch.sandbox).closed;
+        now.iter().any(|file| !session.closed.contains(file))
     }
 
     fn servers_of(&self, id: &SessionId) -> crate::mcp::McpLaunch {
@@ -2394,6 +2465,7 @@ impl Driver {
                 draft: false,
                 tasks: crate::TaskList::default(),
                 background_agents: 0,
+                closed: Vec::new(),
             },
         );
     }
@@ -2898,6 +2970,14 @@ impl Driver {
         if foreign && session.turn_changes > 0 {
             let turn = session.turn;
             self.apply(id, Update::TurnSummary { turn });
+        }
+        // The agent learns of it only when the session opens (`093` R3).
+        if self.has_new_secret(id) {
+            if let Some(session) = self.sessions.get_mut(id) {
+                session.reopening = true;
+            }
+            let folders = self.folders.get(id).cloned().unwrap_or_default();
+            self.reopen(id, folders, None);
         }
         self.begin_turn(id, message, true);
         if foreign {
@@ -3724,6 +3804,13 @@ impl Driver {
         };
         let pending = self.permissions.remove(&request).expect("checked above");
         pending.abort.abort();
+        let option = match pending.secrets {
+            Some((files, once)) if option.as_deref() == Some(crate::FOR_SESSION) => {
+                self.allowed.entry(id.clone()).or_default().extend(files);
+                Some(once)
+            }
+            _ => option,
+        };
         (pending.reply)(option);
         let refused = chosen.as_ref().is_none_or(|(_, kind)| !kind.allows());
         self.apply(
@@ -3826,6 +3913,7 @@ impl Driver {
         self.mcp.remove(id);
         self.servers.retain(|_, s| s != id);
         self.folders.remove(id);
+        self.allowed.remove(id);
         if let Some(session) = self.sessions.remove(id) {
             if session.in_turn()
                 && let Some(acp) = &session.acp
@@ -4174,10 +4262,16 @@ impl Driver {
                     reply(Err(FsError::InvalidParams("unknown session".into())));
                     return;
                 };
-                let path = match self.contained(&id, &path) {
+                let named = path;
+                let path = match self.contained(&id, &named) {
                     Ok(path) => path,
                     Err(e) => return reply(Err(e)),
                 };
+                // Such a read comes without a request the user could answer.
+                if self.is_secret(&id, &named) && !self.is_allowed(&id, &path) {
+                    let why = "a secret file: Coris hands it over only when the user allows it";
+                    return reply(Err(FsError::InvalidParams(why.into())));
+                }
                 let request = self.request_id();
                 self.reads.insert(
                     request,
@@ -4708,6 +4802,7 @@ impl Driver {
             return;
         }
         let roots = roots(&session.workdir, self.folders.get(id));
+        let names = &session.policy.values.secret_files;
         let inside = |p: &PathBuf| contained(&roots, p).ok();
         if !call.status.is_finished() {
             let taken = session.snapshots.entry(call.id.clone()).or_default();
@@ -4735,6 +4830,7 @@ impl Driver {
         for (path, before) in befores {
             let after = std::fs::read_to_string(&path).ok();
             if after != before {
+                let secret = names.is_secret(&path, &roots) || call.secret;
                 session.turn_changes += 1;
                 changed.push(SessionEvent::FileChanged {
                     turn,
@@ -4742,6 +4838,7 @@ impl Driver {
                     before,
                     after,
                     source: ChangeSource::Snapshot,
+                    secret,
                 });
             }
         }
@@ -4824,6 +4921,36 @@ impl Driver {
                 (p.reply)(None);
             }
         }
+        // A secret file is allowed once, or by Coris for the session: the
+        // agent would write its own "always" into its settings (`093` R7).
+        let secrets: Vec<PathBuf> = match (kind, &call) {
+            (PermissionKind::Read, Some(call)) => {
+                let files = call.targets();
+                let files = files.iter().filter(|p| self.is_secret(&id, p));
+                let workdir = self.sessions.get(&id).map(|s| s.workdir.clone());
+                let workdir = workdir.unwrap_or_default();
+                files
+                    .map(|p| permissions::resolve_path(&workdir, p))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        let once = options
+            .iter()
+            .find(|o| o.kind == PermissionOptionKind::AllowOnce);
+        let once = once.filter(|_| !secrets.is_empty()).map(|o| o.id.clone());
+        if !secrets.is_empty() {
+            options.retain(|o| o.kind != PermissionOptionKind::AllowAlways);
+            if let Some(at) = options.iter().position(|o| Some(&o.id) == once.as_ref()) {
+                let own = crate::PermissionOption {
+                    id: crate::FOR_SESSION.to_owned(),
+                    kind: PermissionOptionKind::AllowAlways,
+                    label: "Allow for this session".to_owned(),
+                };
+                options.insert(at + 1, own);
+            }
+        }
+        let known = secrets.iter().all(|p| self.is_allowed(&id, p));
         let request = self.request_id();
         let entry = |state, reason| PermissionRequest {
             id: request,
@@ -4838,6 +4965,7 @@ impl Driver {
             reach,
             hosts: asked.hosts.clone(),
             says: asked.says.clone(),
+            secrets: secrets.clone(),
         };
         // A side chat edits nothing and runs nothing (`029` R3), and a tool
         // turned off in Settings is not run (`051` FR-011): refused before
@@ -4902,6 +5030,11 @@ impl Driver {
                 paths,
                 reach,
                 hosts: asked.hosts.clone(),
+                secrets: match secrets.is_empty() {
+                    true => permissions::Secrets::None,
+                    false if known => permissions::Secrets::Allowed,
+                    false => permissions::Secrets::Asks,
+                },
             });
             let pick = |kinds: &[PermissionOptionKind]| {
                 kinds
@@ -4947,6 +5080,7 @@ impl Driver {
         self.permissions.insert(
             request,
             PendingPermission {
+                secrets: once.map(|once| (secrets.clone(), once)),
                 session: id.clone(),
                 options: options.clone(),
                 reply,
@@ -5217,6 +5351,7 @@ impl Driver {
         };
         session.turn_changes += 1;
         let turn = session.turn;
+        let secret = self.is_secret(&write.session, &write.path);
         self.emit(
             &write.session,
             SessionEvent::FileChanged {
@@ -5225,6 +5360,7 @@ impl Driver {
                 before: write.before,
                 after: Some(write.content),
                 source: ChangeSource::FsWrite,
+                secret,
             },
         );
     }

@@ -1399,13 +1399,36 @@ pub(crate) fn warning(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let [cancel_focus, confirm_focus] = handles(cx);
+    warning_or(title, names, text, (confirm, on_confirm), None, window, cx);
+}
+
+/// [`warning`] with a second way on, apart from the other buttons.
+pub(crate) fn warning_or(
+    title: SharedString,
+    names: Vec<SharedString>,
+    text: SharedString,
+    (confirm, on_confirm): (&'static str, Action),
+    other: Option<(&'static str, Action)>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let [other_focus, cancel_focus, confirm_focus] = handles(cx);
     open(
         &cancel_focus.clone(),
         window,
         cx,
         move |dialog, window, cx| {
             let on_confirm = on_confirm.clone();
+            let other = other.clone().map(|(label, on_other)| {
+                let button = button("dialog-other", label.into(), theme::ELEVATED)
+                    .text_color(color(theme::FOREGROUND_BRIGHT))
+                    .border_color(color(theme::BORDER_STRONG))
+                    .on_click(move |_: &ClickEvent, window, cx| {
+                        close(window, cx);
+                        on_other(window, cx);
+                    });
+                ringed((other_focus.clone(), button), window)
+            });
             let footer = vec![
                 cancel_button("Cancel", &cancel_focus),
                 (
@@ -1426,7 +1449,7 @@ pub(crate) fn warning(
                     level: Level::Warning,
                     title: title.clone(),
                     body: named_text("", &names, &text, cx).into_any_element(),
-                    footer_left: None,
+                    footer_left: other,
                     footer,
                 },
                 window,
@@ -3623,11 +3646,14 @@ pub(crate) fn frame(dialog: Dialog, frame: Frame, window: &Window) -> Dialog {
                                 .gap(size(theme::SPACE_6))
                                 .child(
                                     div()
+                                        .id("dialog-title")
+                                        .aria_label(title.clone())
                                         .mt(size(theme::SPACE_4))
                                         .text_size(theme::text(theme::TEXT_DIALOG_TITLE))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(color(theme::FOREGROUND_BRIGHT))
-                                        .child(title),
+                                        .child(title)
+                                        .test_support(),
                                 )
                                 .child(
                                     div()

@@ -1585,6 +1585,7 @@ fn proposed(diff: Diff) -> Vec<ProposedDiff> {
                     path: path.clone()?.into_inner(),
                     old_text: (!added).then_some(hunk.old),
                     new_text: hunk.new,
+                    secret: false,
                 })
             })
         })

@@ -855,6 +855,7 @@ fn an_edit_behind_corises_back_is_captured() {
                 before: Some("old\n".into()),
                 after: Some("new\n".into()),
                 source: ChangeSource::Snapshot,
+                secret: false,
             }
         }));
 }
@@ -6558,4 +6559,259 @@ fn codex_opens_in_the_mode_that_asks() {
             assert_eq!(h.pending_request(&id).reach, Reach::Leaves);
         }
     }
+}
+
+const MADE_UP: &str = "KEY=made-up-value-7141";
+
+/// `093` US1: whatever is allowed, a secret file asks; "for this session"
+/// holds for that file, in that session.
+#[test]
+fn a_secret_file_asks_until_it_is_allowed_for_the_session() {
+    let tmp = dir();
+    let file = |name: &str| {
+        let path = tmp.path().join(name);
+        std::fs::write(&path, MADE_UP).unwrap();
+        path
+    };
+    let (env, other, open) = (file(".env"), file(".env.local"), file(".env.example"));
+    let read = |id: &str, path: &Path| Step::ask_read(id, path, MADE_UP);
+    let mut steps = read("t0", &open);
+    steps.extend(read("t1", &env));
+    steps.extend(read("t2", &env));
+    #[cfg(unix)]
+    {
+        let link = tmp.path().join("notes");
+        std::os::unix::fs::symlink(&env, &link).unwrap();
+        steps.extend(read("t3", &link));
+    }
+    steps.extend(read("t4", &other));
+    let script = Script::new().on_prompt("go", steps);
+    let mut h = Harness::new(script.clone());
+    h.ready();
+    let all = serde_json::json!({ "mode": "auto", "read": "allow",
+        "rules": [{ "kind": "allow", "pattern": "*" }] });
+    for _ in 0..2 {
+        let id = h.open(tmp.path());
+        h.process
+            .set_policy(&id, policy_with(tmp.path(), all.clone()));
+        h.process.prompt(&id, "go".into());
+        let request = h.pending_request(&id);
+        assert_eq!(request.tool_call, "t1");
+        assert_eq!(request.secrets, [env.canonicalize().unwrap()]);
+        assert!(request.on_card_only());
+        let options: Vec<_> = request.options.iter().map(|o| o.id.as_str()).collect();
+        assert_eq!(options, ["allow", crate::FOR_SESSION, "deny"]);
+        let yes = Some(crate::FOR_SESSION.to_owned());
+        h.process.decide(&id, request.id, yes);
+        h.until_state(&id, SessionState::Running);
+        let request = h.pending_request(&id);
+        assert_eq!(request.tool_call, "t4");
+        h.process.decide(&id, request.id, Some("deny".into()));
+        h.until_state(&id, SessionState::Idle);
+        let calls = h.entries(&id).into_iter().filter_map(|e| match e {
+            Entry::Tool(t) => Some((t.id, t.secret, t.output.is_empty())),
+            _ => None,
+        });
+        for (call, secret, empty) in calls {
+            assert_eq!((secret, empty), (call != "t0", call != "t0"), "{call}");
+        }
+    }
+    // The agent is never told to remember it.
+    assert!(!script.calls().iter().any(|c| c.contains("always")));
+
+    let id = h.open(tmp.path());
+    let deny = serde_json::json!({ "read_secrets": "deny" });
+    h.process.set_policy(&id, policy_with(tmp.path(), deny));
+    let refused = decided_turn(&mut h, &id);
+    assert_eq!(
+        refused.reason.unwrap(),
+        "Refused: Read secret files is set to Deny"
+    );
+}
+
+/// `093` FR-009, SC-003: not in the saved chat, the log or the export.
+#[test]
+fn what_a_secret_file_holds_is_kept_nowhere() {
+    let tmp = dir();
+    let env = tmp.path().join(".env");
+    std::fs::write(&env, "KEY=old-value-8252\n").unwrap();
+    let mut steps = Step::ask_read("t1", &env, MADE_UP);
+    steps.push(Step::Tool {
+        id: "e0".into(),
+        kind: ToolKind::Edit,
+        title: "Edit .env".into(),
+        status: ToolStatus::Completed,
+        locations: vec![env.clone()],
+        line: None,
+        command: None,
+        output: vec![MADE_UP.into()],
+        diff: Some((env.clone(), Some("old-value-8252".into()), MADE_UP.into())),
+        subagent: None,
+        parent: None,
+    });
+    steps.push(Step::EditBehindBack {
+        tool_call: "e1".into(),
+        path: env.clone(),
+        text: format!("{MADE_UP}\n"),
+    });
+    let mut script = Script::new().on_prompt("*", steps);
+    script.embedded = true;
+    let mut h = Harness::new(script.clone());
+    h.ready();
+    let id = h.open(tmp.path());
+    let settings = policy_with(tmp.path(), serde_json::json!({}));
+    h.process.set_policy(&id, settings);
+    let mut message = OutgoingMessage::from("go");
+    message.mentions = vec![crate::Mention {
+        kind: crate::MentionKind::File,
+        label: ".env".into(),
+        target: crate::MentionTarget::Path(env.clone()),
+    }];
+    message.resolved = vec![crate::ResolvedContext {
+        mention_index: 0,
+        uri: crate::compose::file_uri(&env),
+        text: None,
+        secret: Some(MADE_UP.into()),
+    }];
+    h.process.prompt(&id, message);
+    let request = h.pending_request(&id);
+    h.process.decide(&id, request.id, Some("allow".into()));
+    h.until_state(&id, SessionState::Idle);
+
+    let mut review = crate::ReviewStore::default();
+    let mut seen = 0;
+    for event in &h.seen {
+        if let AgentEvent::Session { event, .. } = event
+            && let SessionEvent::FileChanged {
+                turn,
+                path,
+                before,
+                after,
+                source,
+                secret,
+            } = event
+        {
+            assert!(secret);
+            review.record(*turn, path, before.as_deref(), after.as_deref(), *source);
+            review.hide(*turn, path);
+            seen += 1;
+        }
+    }
+    assert!(seen > 0 && !review.files(1).is_empty());
+    let info = crate::saved::tests::info();
+    let saved = crate::SavedSession::from_live(&info, &h.mirrors[&id], &review);
+    let texts = [
+        ("saved", saved.to_json()),
+        ("log", h.process.traffic().join("\n")),
+        (
+            "export",
+            crate::transcript::to_markdown(&info, &h.entries(&id)),
+        ),
+    ];
+    for (what, text) in texts {
+        assert!(text.contains(".env"), "{what}");
+        for value in ["made-up-value", "old-value"] {
+            assert!(!text.contains(value), "{what}: {text}");
+        }
+    }
+    // The open session still shows what changed.
+    let shown = h.entries(&id).into_iter().any(|e| match e {
+        Entry::Tool(t) => t.diffs.iter().any(|d| d.new_text.contains(MADE_UP)),
+        _ => false,
+    });
+    assert!(shown);
+}
+
+/// `093` R1: a read through Coris has no request to answer.
+#[test]
+fn a_secret_file_is_not_read_through_coris() {
+    if over_v2() {
+        return;
+    }
+    let tmp = dir();
+    let env = tmp.path().join(".env");
+    std::fs::write(&env, MADE_UP).unwrap();
+    let read = Step::Read {
+        path: env,
+        line: None,
+        limit: None,
+    };
+    let mut h = Harness::new(Script::new().on_prompt("*", vec![read]));
+    h.ready();
+    let id = h.open(tmp.path());
+    h.turn(&id, "go");
+    let text = h.agent_text(&id).concat();
+    assert!(text.starts_with("read error"), "{text}");
+}
+
+/// `093` R3: a secret file made since the session opened is closed before
+/// the next message.
+#[test]
+fn a_new_secret_file_opens_the_session_again() {
+    let tmp = dir();
+    let env = tmp.path().canonicalize().unwrap().join(".env");
+    let mut script = Script::new().on_prompt("*", vec![Step::say("", &["done"])]);
+    script.resume = true;
+    let mut h = Harness::of("claude-code", script.clone());
+    h.ready();
+    let id = SessionId::new();
+    let mut launch = crate::mcp::McpLaunch::default();
+    launch.sandbox.wanted = Wanted::On;
+    launch.sandbox.secrets = crate::secrets::Names::own();
+    h.process.set_mcp(&id, launch);
+    h.process.open(id.clone(), tmp.path().to_path_buf(), None);
+    h.until_state(&id, SessionState::Idle);
+    let opened = || {
+        let calls = script.calls().into_iter();
+        let calls = calls.filter(|c| c.starts_with("mcp:"));
+        calls
+            .map(|c| c.contains(&env.display().to_string()))
+            .collect::<Vec<_>>()
+    };
+    h.turn(&id, "one");
+    assert_eq!(opened(), [false]);
+    std::fs::write(&env, MADE_UP).unwrap();
+    h.turn(&id, "two");
+    assert_eq!(opened(), [false, true]);
+    h.turn(&id, "three");
+    assert_eq!(opened().len(), 2);
+    let said = h.agent_text(&id);
+    assert_eq!(said.len(), 3, "{said:?}");
+}
+
+/// `093` R3: the files that are there when the session opens, without those
+/// the user opened.
+#[test]
+fn claude_code_is_told_which_files_are_closed() {
+    let tmp = dir();
+    let root = tmp.path().canonicalize().unwrap();
+    for name in [".env", ".env.example", "a.key"] {
+        std::fs::write(root.join(name), MADE_UP).unwrap();
+    }
+    let told = |wanted, opened: &[&str]| {
+        let mut names = crate::secrets::Names::own();
+        names.add("conf/k.json", true);
+        let mut launch = crate::mcp::McpLaunch::default();
+        launch.sandbox.wanted = wanted;
+        launch.sandbox.secrets = names;
+        launch.sandbox.opened = opened.iter().map(|n| root.join(n)).collect();
+        let script = Script::new();
+        let mut h = Harness::of("claude-code", script.clone());
+        h.ready();
+        let id = SessionId::new();
+        h.process.set_mcp(&id, launch);
+        h.process.open(id.clone(), root.clone(), None);
+        h.until_state(&id, SessionState::Idle);
+        script.calls().join("\n")
+    };
+    let path = |name: &str| root.join(name).display().to_string();
+    let log = told(Wanted::On, &["a.key"]);
+    assert!(log.contains("Read(//**/.env)"), "{log}");
+    assert!(log.contains(&format!("Read(/{}/conf/k.json)", root.display())));
+    let closed = |log: &str, name: &str| log.contains(&format!("\"{}\"", path(name)));
+    assert!(closed(&log, ".env"));
+    assert!(!closed(&log, ".env.example") && !closed(&log, "a.key"));
+    // Without the sandbox only the tool is held back.
+    let log = told(Wanted::No, &[]);
+    assert!(log.contains("Read(//**/.env)") && !log.contains("denyRead"));
 }

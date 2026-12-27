@@ -72,6 +72,7 @@ fn play(agent: &str, version: u8, program: &str, args: Vec<String>, dir: &Path) 
         suggestions: false,
         trust: Default::default(),
         sandbox: None,
+        secrets: Default::default(),
     });
     let id = SessionId::new();
     process.open(id.clone(), dir.to_path_buf(), None);
@@ -296,6 +297,7 @@ fn ask(version: u8, env: &[(&str, &str)], mcp: McpLaunch, dir: &Path, prompt: &s
         suggestions: false,
         trust: Default::default(),
         sandbox: None,
+        secrets: Default::default(),
     });
     let id = SessionId::new();
     process.set_mcp(&id, mcp);

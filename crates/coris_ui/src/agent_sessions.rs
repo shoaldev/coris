@@ -33,6 +33,8 @@ use gpui_kit::{
     Context, Entity, EventEmitter, FollowMode, ListAlignment, ListState, ScrollHandle, px,
 };
 
+use crate::secrets_view::{self, Sending};
+
 mod account;
 #[cfg(test)]
 mod account_tests;
@@ -56,6 +58,8 @@ mod sandbox_tests;
 mod sandbox_view_tests;
 #[cfg(test)]
 mod saving_tests;
+#[cfg(test)]
+mod secrets_tests;
 mod side_chat;
 pub(crate) mod split;
 #[cfg(test)]
@@ -309,6 +313,8 @@ pub struct SessionView {
     opened: review::Opened,
     /// The user turned the sandbox off for it, until Coris ends (`092`).
     sandbox_off: bool,
+    /// Secret files its commands may read, until Coris ends (`093`).
+    opened_files: Vec<PathBuf>,
     guarded: Vec<PathBuf>,
     /// Added folders whose contents the user declined.
     declined: Vec<PathBuf>,
@@ -453,6 +459,7 @@ impl SessionView {
             folders_waiting: None,
             opened: Default::default(),
             sandbox_off: false,
+            opened_files: Vec::new(),
             guarded: Vec::new(),
             declined: Vec::new(),
             brought: None,
@@ -906,7 +913,7 @@ pub struct AgentSessions {
     /// (`015` FR-017).
     told: HashMap<String, BTreeMap<PathBuf, bool>>,
     /// What the process of Codex was told about its sandbox (`092`).
-    told_sandbox: Option<bool>,
+    told_sandbox: Option<(bool, coris_agent::secrets::Names)>,
     sandboxes: sandbox::Checks,
     /// The user's answers for what each open folder brings (`091`).
     answers: BTreeMap<PathBuf, coris_project::brings::Answers>,
@@ -1897,7 +1904,8 @@ impl AgentSessions {
                     cwd: cwd.to_path_buf(),
                     suggestions: self.suggest,
                     trust: trust.clone(),
-                    sandbox,
+                    sandbox: sandbox.as_ref().map(|s| s.0),
+                    secrets: sandbox.as_ref().map(|s| s.1.clone()).unwrap_or_default(),
                 })
             }
             #[cfg(test)]
@@ -2334,10 +2342,14 @@ impl AgentSessions {
                 before,
                 after,
                 source,
+                secret,
             } => {
                 session
                     .review
                     .record(turn, &path, before.as_deref(), after.as_deref(), source);
+                if secret {
+                    session.review.hide(turn, &path);
+                }
                 session.info.changes = session.review.tally();
                 cx.emit(AgentSessionsEvent::FileChanged(path));
             }
@@ -4395,7 +4407,7 @@ impl crate::Shell {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
-        self.send_composer(composer, false, window, cx);
+        self.send_composer(composer, false, Sending::Ask, window, cx);
     }
 
     /// Alt Enter: during a turn the message goes into it (FR-003).
@@ -4405,13 +4417,15 @@ impl crate::Shell {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
-        self.send_composer(composer, true, window, cx);
+        self.send_composer(composer, true, Sending::Ask, window, cx);
     }
 
+    /// `secrets`: what the user said about the secret files in it (`093`).
     fn send_composer(
         &mut self,
         composer: &Entity<TextareaState>,
         steer: bool,
+        secrets: Sending,
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
@@ -4427,6 +4441,41 @@ impl crate::Shell {
         // A message sent instead of answering dismisses the questions (040).
         if text.is_empty() && attachments.is_empty() {
             return;
+        }
+        let mut mentions = self.composer_mentions(&id, composer, cx);
+        if secrets != Sending::Send {
+            let agents = self.agents.read(cx);
+            let attached = attachments.iter().filter_map(secrets_view::file_of);
+            let mentioned = mentions.iter().filter_map(|(_, m)| m.file());
+            let found = agents.secret_files_of(&id, attached.chain(mentioned));
+            if secrets == Sending::Ask && !found.is_empty() {
+                let agent = agents.session(&id).map(|s| s.info.agent_name.clone());
+                let (shell, composer) = (cx.entity().downgrade(), composer.clone());
+                let answered =
+                    move |answer, window: &mut gpui_kit::Window, cx: &mut gpui_kit::App| {
+                        let send = |this: &mut crate::Shell, cx: &mut Context<crate::Shell>| {
+                            this.send_composer(&composer, steer, answer, window, cx)
+                        };
+                        shell.update(cx, send).ok();
+                    };
+                let agent = agent.unwrap_or_default();
+                secrets_view::ask_before_sending(&found, &agent, Rc::new(answered), window, cx);
+                return;
+            }
+            // Its name stays in the text, and the agent gets no contents.
+            let keep = |file: Option<&Path>| file.is_none_or(|f| !found.iter().any(|s| s == f));
+            attachments.retain(|a| keep(secrets_view::file_of(a)));
+            mentions.retain(|(_, m)| keep(m.file()));
+            // Nothing else was in it.
+            if text.is_empty() && attachments.is_empty() {
+                self.agents.update(cx, |a, cx| {
+                    if let Some(session) = a.session_mut(&id) {
+                        session.attachments.clear();
+                        cx.notify();
+                    }
+                });
+                return;
+            }
         }
         self.agents.read(cx).dismiss_questions(&id);
         // "/clear" alone is Coris's own command; with other text it is sent
@@ -4489,22 +4538,6 @@ impl crate::Shell {
         }
         // Mentions are read now, not when typed (FR-012); one whose target
         // is gone stops the send and turns its chip red.
-        let mentions: Vec<(String, coris_agent::Mention)> = {
-            let content = composer.read(cx).content();
-            let agents = self.agents.read(cx);
-            let kinds = agents.session(&id).map(|s| &s.token_kinds);
-            content
-                .tokens()
-                .iter()
-                .filter_map(|span| {
-                    let token = span.token().id().to_string();
-                    match kinds?.get(&token) {
-                        Some(coris_agent::TokenKind::Mention(m)) => Some((token, m.clone())),
-                        _ => None,
-                    }
-                })
-                .collect()
-        };
         let resolved = match self.resolve_mentions(&id, &mentions, cx) {
             Ok(resolved) => resolved,
             Err(reason) => {
@@ -4575,6 +4608,26 @@ impl crate::Shell {
             }
             Err(message) => crate::toast::show(crate::toast::Toast::error(message), window, cx),
         }
+    }
+
+    /// The mentions in a message that is being written, by their tokens.
+    fn composer_mentions(
+        &self,
+        id: &SessionId,
+        composer: &Entity<TextareaState>,
+        cx: &gpui_kit::App,
+    ) -> Vec<(String, coris_agent::Mention)> {
+        let content = composer.read(cx).content();
+        let agents = self.agents.read(cx);
+        let kinds = agents.session(id).map(|s| &s.token_kinds);
+        let mention = |token: String| match kinds?.get(&token) {
+            Some(coris_agent::TokenKind::Mention(m)) => Some((token, m.clone())),
+            _ => None,
+        };
+        let tokens = content.tokens().iter();
+        tokens
+            .filter_map(|span| mention(span.token().id().to_string()))
+            .collect()
     }
 
     fn on_agent_event(

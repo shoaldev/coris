@@ -104,7 +104,7 @@
 //! and `docs` is the hover of a name on line 11. `renamed`
 //! writes the file: give it a copy.
 //!
-//! `sandbox[=off|missing|leave|address|hosts|lines|settings]` is a session of
+//! `sandbox[=off|missing|leave|address|hosts|lines|settings|secret|kept|opened|send|secret-list]` is a session of
 //! Claude Code with its sandbox on, as `Sandbox.dc.html` draws it (`092`):
 //! the popover of the mark, the question before it goes off, the bar while it
 //! cannot start, the requests, the lines in the chat and the section in
@@ -777,7 +777,7 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
             }
             "sandbox" => {
                 let file = user_dir.join("sandbox.json");
-                let script = sandbox_script(query);
+                let script = sandbox_script(query, folder);
                 script.to_file(&file).expect("the script is written");
                 file.display().to_string()
             }
@@ -2028,6 +2028,20 @@ pub fn screenshot(folder: &Path, out: &Path, view: &str) {
     }
     if view == "sandbox" {
         sample_sandbox(&mut cx, window.into(), &shell, query, folder);
+        if query == "secret-list" {
+            // To the list, over which the pointer is.
+            cx.update_window(window.into(), |_, window, cx| {
+                window.draw(cx).clear(cx);
+                let wheel = gpui_kit::ScrollEvent {
+                    position: gpui_kit::point(px(700.), px(600.)),
+                    delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(-420.))),
+                    ..Default::default()
+                };
+                window.dispatch_event(gpui_kit::PlatformInput::Scroll(wheel), cx);
+            })
+            .expect("the window is open");
+            cx.run_until_parked();
+        }
     }
     if view == "pull" {
         sample_pull(&mut cx, window.into(), &shell, query, folder);
@@ -2194,6 +2208,7 @@ fn sample_plan(
             reach: coris_agent::sandbox::Reach::Open,
             hosts: Vec::new(),
             says: None,
+            secrets: Vec::new(),
         },
         text: text.into(),
     };
@@ -3242,7 +3257,7 @@ fn sample_brings(
 }
 
 /// What the agent does in the sandbox (`092`).
-fn sandbox_script(query: &str) -> coris_agent::testing::Script {
+fn sandbox_script(query: &str, folder: &Path) -> coris_agent::testing::Script {
     use coris_agent::testing::{Script, Step};
     use coris_agent::{ToolKind, ToolStatus};
     let run = |command: &str, status, output: &[&str]| {
@@ -3282,6 +3297,15 @@ fn sandbox_script(query: &str) -> coris_agent::testing::Script {
                 &["error: Operation not permitted (os error 1)"],
             ),
         ],
+        "secret" | "kept" => {
+            let file = |name: &str| folder.join(name);
+            let mut steps = Step::ask_read("r", &file(".env"), "PAY_KEY=made-up");
+            if query == "kept" {
+                let failed = "cat: .env: Operation not permitted";
+                steps.push(run("npm run dev", ToolStatus::Failed, &[failed]));
+            }
+            steps
+        }
         _ => vec![Step::say("", &["The tests pass."])],
     };
     let mut script = Script::new()
@@ -3321,7 +3345,7 @@ fn sample_sandbox(
                 .update(cx, |a, cx| a.sandboxes_found(found, cx));
         });
     }
-    if query == "settings" {
+    if matches!(query, "settings" | "secret-list") {
         return act(cx, &|shell, window, cx| {
             shell.open_settings(cx);
             let section = crate::settings_view::SettingsSection::Permissions;
@@ -3364,7 +3388,19 @@ fn sample_sandbox(
             shell.toggle_composer_menu(&id, menu, cx)
         }
         "off" => shell.ask_sandbox_off(&id, window, cx),
-        "lines" => {
+        "opened" => {
+            let file = folder.join(".env");
+            let agents = shell.agents.clone();
+            agents.update(cx, |a, cx| a.open_to_commands(&id, file, cx));
+            let menu = crate::composer::ComposerMenu::Sandbox;
+            shell.toggle_composer_menu(&id, menu, cx)
+        }
+        "send" => {
+            let files = [folder.join(".env.local"), folder.join("tls/server.pem")];
+            let answered = std::rc::Rc::new(|_, _: &mut _, _: &mut _| {});
+            crate::secrets_view::ask_before_sending(&files, "Claude Code", answered, window, cx)
+        }
+        "lines" | "kept" => {
             let agents = shell.agents.read(cx);
             let session = agents.session(&id).expect("it is there");
             if let Some(request) = session.pending_request() {
@@ -3373,7 +3409,7 @@ fn sample_sandbox(
         }
         _ => {}
     });
-    if query == "lines" {
+    if matches!(query, "lines" | "kept") {
         act(cx, &|shell, _, cx| {
             let agents = shell.agents.read(cx);
             let session = agents.session(&id).expect("it is there");

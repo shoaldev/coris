@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use coris_agent::permissions::{Level, PermissionValues};
 use coris_agent::sandbox::{self, Sandbox, Wanted, Wish};
+use coris_agent::secrets::Names;
 use coris_agent::{RunMode, SessionId};
 use gpui_kit::Context;
 
@@ -34,6 +35,8 @@ pub(crate) struct Facts {
     /// The user gave Codex rules that run commands outside without asking.
     pub rules: bool,
     pub folders: Vec<PathBuf>,
+    /// The secret files the user opened to its commands.
+    pub opened: Vec<PathBuf>,
 }
 
 impl AgentSessions {
@@ -55,11 +58,20 @@ impl AgentSessions {
             _ => Level::Ask,
         };
         let on = matches!(wanted, Wanted::On | Wanted::Own);
+        // Codex learns the names with its sandbox only; no other agent can be
+        // told (`093` R1, R4).
+        let secrets = match agent {
+            CLAUDE => values.secret_files.clone(),
+            CODEX if on => values.secret_files.clone(),
+            _ => Names::default(),
+        };
         Wish {
             wanted,
             network,
             locked: false,
             excluded: own.excluded.into_iter().filter(|_| on).collect(),
+            secrets,
+            opened: Vec::new(),
         }
     }
 
@@ -77,7 +89,76 @@ impl AgentSessions {
         let mut policy = self.policies.get(&info.folder).cloned().unwrap_or_default();
         policy.values = policy.values.at_most(info.mode);
         self.add_to_policy(id, &mut policy);
-        self.wish(&info.agent_id, &policy.values, off)
+        let mut wish = self.wish(&info.agent_id, &policy.values, off);
+        if wish.is_on() && info.agent_id == CLAUDE {
+            wish.opened = session.opened_files.clone();
+        }
+        wish
+    }
+
+    /// Lets the commands of this session read a secret file, which the user
+    /// confirmed (`093` US2.3). Until the session ends or Coris does.
+    pub fn open_to_commands(&mut self, id: &SessionId, file: PathBuf, cx: &mut Context<Self>) {
+        self.change_opened_files(id, cx, |files| {
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        });
+    }
+
+    pub fn close_to_commands(&mut self, id: &SessionId, file: &Path, cx: &mut Context<Self>) {
+        self.change_opened_files(id, cx, |files| files.retain(|f| f != file));
+    }
+
+    fn change_opened_files(
+        &mut self,
+        id: &SessionId,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Vec<PathBuf>),
+    ) {
+        let Some(session) = self.session_mut(id) else {
+            return;
+        };
+        change(&mut session.opened_files);
+        self.close_after_trust_change(id, cx);
+        self.look_at_session(id, cx);
+        cx.notify();
+    }
+
+    /// Which of `files` are secret in `folder` and those beside it (`093`).
+    pub(crate) fn secret_files<'a>(
+        &self,
+        folder: &Path,
+        dirs: &[PathBuf],
+        files: impl Iterator<Item = &'a Path>,
+    ) -> Vec<PathBuf> {
+        let policy = self.policies.get(folder);
+        let names = policy.map_or_else(Names::own, |p| p.values.secret_files.clone());
+        files
+            .filter(|f| names.leads_to_secret(f, dirs))
+            .map(Path::to_path_buf)
+            .collect()
+    }
+
+    /// The same for a session.
+    pub(crate) fn secret_files_of<'a>(
+        &self,
+        id: &SessionId,
+        files: impl Iterator<Item = &'a Path>,
+    ) -> Vec<PathBuf> {
+        let Some(info) = self.session(id).map(|s| &s.info) else {
+            return Vec::new();
+        };
+        let mut dirs = vec![info.workdir.dir().to_path_buf()];
+        dirs.extend(info.extra_folders.iter().cloned());
+        self.secret_files(&info.folder, &dirs, files)
+    }
+
+    /// The secret file a command that failed could not read.
+    pub(crate) fn could_not_read(&self, id: &SessionId, output: &[String]) -> Option<PathBuf> {
+        let session = self.session(id).filter(|s| s.opened.wish().is_on())?;
+        let dir = session.info.workdir.dir();
+        coris_agent::secrets::refused(output, &session.opened.wish().secrets, dir)
     }
 
     /// The same for one that opens in `folder` and is never listed.
@@ -87,16 +168,20 @@ impl AgentSessions {
     }
 
     /// What a process of Codex is told: whether its commands reach the
-    /// network, which counts for all of its sessions, so all must let them.
-    /// `None` without a sandbox.
-    pub(super) fn codex_sandbox(&self) -> Option<bool> {
+    /// network, which counts for all of its sessions, so all must let them,
+    /// and the secret files of any. `None` without a sandbox.
+    pub(super) fn codex_sandbox(&self) -> Option<(bool, Names)> {
         let folders = self.policies.keys().map(|f| self.wish_in(CODEX, f));
         let codex = self.sessions.iter().map(|s| &s.info);
         let codex = codex.filter(|i| i.agent_id == CODEX && i.run_mode == RunMode::Chat);
         let sessions = codex.map(|i| self.wish_of(&i.id));
         let on = folders.chain(sessions).filter(|w| w.wanted == Wanted::On);
-        let open = on.map(|w| w.network == Level::Allow);
-        open.reduce(|a, b| a && b)
+        let told = on.map(|w| (w.network == Level::Allow, w.secrets));
+        told.reduce(|(a, mut names), (b, more)| {
+            names.join(&more);
+            (a && b, names)
+        })
+        .map(|(open, names)| (open, names.sorted()))
     }
 
     /// `agent`'s process was told what holds now about the sandbox.
@@ -108,8 +193,11 @@ impl AgentSessions {
     /// it knows nothing of the sandbox that `folder` wants.
     pub(super) fn lacks_sandbox(&self, agent: &str, folder: &Path) -> bool {
         !self.knows_sandbox(agent)
-            && match self.told_sandbox {
-                Some(network) => network,
+            && match &self.told_sandbox {
+                Some((network, names)) => {
+                    let now = self.codex_sandbox();
+                    *network || now.is_some_and(|(_, now)| now != *names)
+                }
                 None => self.wish_in(agent, folder).is_on(),
             }
     }
@@ -226,6 +314,7 @@ impl AgentSessions {
             off: session.sandbox_off,
             rules: info.agent_id == CODEX && sandbox::codex_rules(&self.env),
             folders,
+            opened: session.opened_files.clone(),
         })
     }
 

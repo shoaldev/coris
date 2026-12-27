@@ -1413,6 +1413,7 @@ pub(super) fn tool_fields(
                         path: d.path,
                         old_text: d.old_text,
                         new_text: d.new_text,
+                        secret: false,
                     }),
                     _ => {}
                 }
@@ -1483,6 +1484,7 @@ pub(super) fn tool_fields(
             f.name.as_deref().or(tool_name.as_deref()),
             f.raw_input.as_ref(),
         ),
+        secret: false,
     }
 }
 

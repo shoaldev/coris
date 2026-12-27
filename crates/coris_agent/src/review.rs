@@ -41,6 +41,9 @@ pub(crate) struct FileChange {
     after: Option<String>,
     hunks: Vec<HunkState>,
     source: ChangeSource,
+    /// Of a secret file: not saved (`093`).
+    #[serde(skip)]
+    secret: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,8 +170,26 @@ impl ReviewStore {
     /// mark goes.
     pub(crate) fn take_unsaved(&mut self) -> Option<((u32, PathBuf), Option<FileChange>)> {
         let (turn, path) = self.unsaved.0.pop_first()?;
-        let change = self.turn(turn).and_then(|t| t.files.get(&path)).cloned();
+        let change = self.turn(turn).and_then(|t| t.files.get(&path));
+        let change = change.filter(|c| !c.secret).cloned();
         Some(((turn, path), change))
+    }
+
+    /// The change of `path` in `turn` is of a secret file: it is reviewed
+    /// while Coris runs, and not saved (`093` FR-009).
+    pub fn hide(&mut self, turn: u32, path: &Path) {
+        if let Some(change) = self.change_mut(turn, path) {
+            change.secret = true;
+        }
+    }
+
+    /// What is saved of the store.
+    pub(crate) fn to_saved(&self) -> Self {
+        let mut store = self.clone();
+        for turn in &mut store.turns {
+            turn.files.retain(|_, change| !change.secret);
+        }
+        store
     }
 
     /// Records a change of `path` in `turn`. A later change of the same file
@@ -199,6 +220,7 @@ impl ReviewStore {
             after: None,
             hunks: Vec::new(),
             source,
+            secret: false,
         });
         // A second write in the turn keeps the decision of a kept hunk whose
         // lines are the same as before (`030` R18). A hunk in the new diff

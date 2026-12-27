@@ -126,6 +126,7 @@ fn asked(state: PermissionState) -> Entry {
             reach: Default::default(),
             hosts: Vec::new(),
             says: None,
+            secrets: Vec::new(),
         }),
         answered_at: None,
     }))

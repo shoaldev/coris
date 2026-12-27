@@ -117,6 +117,9 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         self.settings_section = section;
+        if section == SettingsSection::Permissions {
+            self.find_secret_files(cx);
+        }
         if section == SettingsSection::General {
             crate::command_link::refresh(cx);
             self.read_formatters(cx);

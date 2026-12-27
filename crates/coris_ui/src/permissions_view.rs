@@ -1,5 +1,5 @@
 //! Settings › Permissions (`015-settings-permissions`): the default mode,
-//! the six actions, command rules and trusted folders, written at the scope
+//! the actions, secret files, command rules and trusted folders, written at the scope
 //! General's chips select. The merge of the layers and the decisions live in
 //! `coris_agent::permissions`; this module draws them, writes the settings
 //! and the trust, and hands each folder's policy to the agent sessions.
@@ -48,6 +48,12 @@ const NOT_IN_IT: &str = "Not in it: files agents open with their own tools, hook
 pub struct PermissionsPage {
     pattern: Option<Entity<InputState>>,
     sandbox: Option<FocusHandle>,
+    /// The field of a new secret file (`093`).
+    pub(crate) secret: Option<Entity<InputState>>,
+    /// The secret files there are, by folder, once looked for.
+    pub(crate) found: Option<Vec<(String, Vec<String>)>>,
+    /// The last look that was started.
+    pub(crate) look: u64,
 }
 
 pub(crate) fn mode_label(mode: Mode) -> &'static str {
@@ -73,6 +79,7 @@ fn action_hint(action: Action) -> Option<&'static str> {
         Action::RunCommand => Some("unless a rule matches"),
         Action::Network => Some("fetch, install, clone"),
         Action::SessionSplit => Some("shows every part first"),
+        Action::ReadSecrets => Some("in every mode"),
         _ => None,
     }
 }
@@ -133,8 +140,8 @@ struct Listed {
 }
 
 /// One layer that applies at a scope.
-struct ScopeLayer {
-    scope: GeneralScope,
+pub(crate) struct ScopeLayer {
+    pub(crate) scope: GeneralScope,
     source: LayerSource,
     layer: PermissionLayer,
     problems: Vec<String>,
@@ -145,6 +152,8 @@ impl Shell {
         let pattern = cx.new(|cx| InputState::new(window, cx).placeholder("npm run *"));
         self.permissions_page.pattern = Some(pattern);
         self.permissions_page.sandbox = Some(cx.focus_handle());
+        let secret = cx.new(|cx| InputState::new(window, cx).placeholder("config/keys.json"));
+        self.permissions_page.secret = Some(secret);
     }
 
     pub(crate) fn is_trusted_folder(&self, root: &Path) -> bool {
@@ -506,6 +515,7 @@ impl Shell {
                 "ACTIONS",
                 actions.id("perm-actions").test_support(),
             ))
+            .child(self.secret_files_section(&layers, &values, cx))
             .child(section(
                 "OTHER SESSIONS",
                 sessions.id("perm-sessions").test_support(),
@@ -1335,6 +1345,7 @@ fn kind_key(kind: RuleKind) -> &'static str {
 fn action_key(action: Action) -> &'static str {
     match action {
         Action::Read => "permissions.read",
+        Action::ReadSecrets => "permissions.read_secrets",
         Action::Edit => "permissions.edit",
         Action::RunCommand => "permissions.run_command",
         Action::Network => "permissions.network",
@@ -1348,7 +1359,7 @@ fn action_key(action: Action) -> &'static str {
     }
 }
 
-fn scope_name(scope: &GeneralScope, shell: &Shell) -> String {
+pub(crate) fn scope_name(scope: &GeneralScope, shell: &Shell) -> String {
     match scope {
         GeneralScope::User => "User".to_owned(),
         GeneralScope::Workspace => "Workspace".to_owned(),
@@ -1410,7 +1421,7 @@ fn missing_row(missing: &str, cx: &mut Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
-fn card() -> gpui_kit::Div {
+pub(crate) fn card() -> gpui_kit::Div {
     div()
         .flex()
         .flex_col()
@@ -1421,7 +1432,7 @@ fn card() -> gpui_kit::Div {
         .overflow_hidden()
 }
 
-fn section(title: &'static str, body: impl IntoElement) -> impl IntoElement {
+pub(crate) fn section(title: &'static str, body: impl IntoElement) -> impl IntoElement {
     div()
         .flex()
         .flex_col()

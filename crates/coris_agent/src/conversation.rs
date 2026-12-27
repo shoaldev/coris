@@ -351,6 +351,14 @@ impl Entry {
                 reason: "Coris was closed".into(),
             };
         }
+        match &mut entry {
+            Entry::Tool(call) => without_secrets(&mut call.diffs),
+            entry => {
+                if let Some(request) = entry.request_mut() {
+                    without_secrets(&mut request.diffs);
+                }
+            }
+        }
         entry
     }
 
@@ -483,6 +491,18 @@ pub struct ProposedDiff {
     /// `None` for a new file.
     pub old_text: Option<String>,
     pub new_text: String,
+    /// Of a secret file (`093`): shown while Coris runs, and saved without
+    /// its texts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
+}
+
+/// Leaves out what secret files hold.
+fn without_secrets(diffs: &mut [ProposedDiff]) {
+    for diff in diffs.iter_mut().filter(|d| d.secret) {
+        diff.old_text = diff.old_text.is_some().then(String::new);
+        diff.new_text.clear();
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -517,6 +537,10 @@ pub struct ToolCall {
     /// The pictures the tool returned (`088`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<ToolPicture>,
+    /// It reads or changes a secret file (`093`): what it returns is not
+    /// kept.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secret: bool,
 }
 
 /// A sub-agent the agent started: from Claude Code's Agent (or Task) tool
@@ -718,6 +742,9 @@ pub struct ToolCallFields {
     /// What its input says about the sandbox (`092`): read when it asks.
     #[serde(default)]
     pub asked: crate::sandbox::Asked,
+    /// One of its files is secret (`093`): set by the driver.
+    #[serde(default)]
+    pub secret: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -790,13 +817,21 @@ pub struct PermissionRequest {
     /// What the agent says of a command that leaves the sandbox.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub says: Option<String>,
+    /// The secret files it is to read (`093`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secrets: Vec<PathBuf>,
 }
 
+/// The option of Coris's own that allows a secret file for the session.
+pub const FOR_SESSION: &str = "coris:session";
+
 impl PermissionRequest {
-    /// A yes to it widens what the sandbox holds (`092`): it is given only
-    /// where the whole request shows.
-    pub fn widens_sandbox(&self) -> bool {
-        self.reach == crate::sandbox::Reach::Leaves || !self.hosts.is_empty()
+    /// A yes to it widens what the sandbox holds (`092`) or hands over a
+    /// secret file (`093`): it is given only where the whole request shows.
+    pub fn on_card_only(&self) -> bool {
+        self.reach == crate::sandbox::Reach::Leaves
+            || !self.hosts.is_empty()
+            || !self.secrets.is_empty()
     }
 }
 
@@ -2047,6 +2082,7 @@ impl Conversation {
                     parent: None,
                     mcp: None,
                     pictures: Vec::new(),
+                    secret: false,
                 }));
                 let i = self.entries.len() - 1;
                 (i, Change::Appended(i))
@@ -2106,6 +2142,11 @@ impl Conversation {
             && !(upsert && new.is_empty())
         {
             call.pictures = new;
+        }
+        call.secret |= fields.secret;
+        if call.secret {
+            call.output.clear();
+            call.pictures.clear();
         }
         if let Some(mcp) = fields.mcp {
             let detail = call.mcp.take().map(|m| m.detail);
@@ -2493,6 +2534,7 @@ mod group_tests {
             parent: None,
             mcp: None,
             pictures: vec![],
+            secret: false,
         }
     }
 
@@ -3708,6 +3750,7 @@ mod tests {
                 path: "/w/a".into(),
                 old_text: Some("a\nb\n".into()),
                 new_text: "a\nB\nc\n".into(),
+                secret: false,
             }]),
             ..Default::default()
         }));
@@ -3720,6 +3763,7 @@ mod tests {
                 path: "/w/new".into(),
                 old_text: None,
                 new_text: "x\n".into(),
+                secret: false,
             }]),
             ..Default::default()
         }));
@@ -3744,6 +3788,7 @@ mod tests {
             reach: Default::default(),
             hosts: Vec::new(),
             says: None,
+            secrets: Vec::new(),
         }
     }
 

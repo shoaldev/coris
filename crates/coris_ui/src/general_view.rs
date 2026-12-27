@@ -479,7 +479,7 @@ impl Shell {
                 // A plan is approved where it can be read (`069` FR-002), and
                 // what widens the sandbox where all of it shows (`092`).
                 r.kind != PermissionKind::Plan
-                    && !r.widens_sandbox()
+                    && !r.on_card_only()
                     && r.options
                         .iter()
                         .any(|o| o.kind == PermissionOptionKind::AllowOnce)
@@ -517,7 +517,7 @@ impl Shell {
                 let option = agents
                     .session(&id)
                     .and_then(|s| s.conversation.permission(request))
-                    .filter(|r| r.kind != PermissionKind::Plan && !r.widens_sandbox())
+                    .filter(|r| r.kind != PermissionKind::Plan && !r.on_card_only())
                     .and_then(|r| {
                         r.options
                             .iter()

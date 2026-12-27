@@ -152,6 +152,7 @@ mod tests {
             parent: None,
             mcp: None,
             pictures: vec![],
+            secret: false,
         }
     }
 
@@ -205,6 +206,7 @@ mod tests {
             path: "/w/b.rs".into(),
             old_text: Some("1\n2\n3\n4\n5\n".into()),
             new_text: "1\n2\n3\nfour\n5\n".into(),
+            secret: false,
         });
         assert_eq!(target(&edit, w()).unwrap().line, 4);
         edit.line = Some(2);

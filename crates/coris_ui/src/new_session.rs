@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use coris_agent::{
     Choice, Installed, OwnControl, RunMode, SlashCommand, TriggerKind, Via, expand_home,
@@ -38,6 +39,7 @@ use crate::composer::{
 use crate::icons::{Codicon, codicon};
 
 use crate::Shell;
+use crate::secrets_view::{self, Sending};
 use crate::theme::{self, color, size};
 use crate::widgets::{Fonts, chip};
 
@@ -170,6 +172,8 @@ pub struct NewSession {
     pub installing: Option<String>,
     pub install_error: Option<(String, String)>,
     pub busy: bool,
+    /// What the user said about the secret files in it (`093`).
+    secrets: Sending,
     settings: SessionSettings,
     home: PathBuf,
     _subscriptions: Vec<Subscription>,
@@ -278,6 +282,7 @@ impl NewSession {
             installing: None,
             install_error: None,
             busy: false,
+            secrets: Sending::Ask,
             settings,
             home: std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from),
             _subscriptions: subscriptions,
@@ -1155,6 +1160,35 @@ impl NewSession {
             self.own = Some(typed);
             cx.notify();
             return;
+        }
+        if self.secrets != Sending::Send && self.run_as == RunMode::Chat {
+            let files = self.attachments.iter().filter_map(secrets_view::file_of);
+            let agents = self.shell.upgrade().map(|s| s.read(cx).agents.clone());
+            let mut dirs = vec![folder.root.clone()];
+            dirs.extend(self.also_in_use(cx).iter().cloned());
+            let found = agents.map(|a| a.read(cx).secret_files(&folder.root, &dirs, files));
+            let found = found.unwrap_or_default();
+            if self.secrets == Sending::LeaveOut {
+                let secret =
+                    |a: &_| secrets_view::file_of(a).is_some_and(|f| found.iter().any(|s| s == f));
+                self.attachments.retain(|a| !secret(a));
+            } else if !found.is_empty() {
+                let draft = cx.entity().downgrade();
+                let answered = move |answer, window: &mut Window, cx: &mut gpui_kit::App| {
+                    let start = |this: &mut Self, cx: &mut Context<Self>| {
+                        this.secrets = answer;
+                        this.start(window, cx);
+                        this.secrets = Sending::Ask;
+                    };
+                    draft.update(cx, start).ok();
+                };
+                let agent = match self.attempts.is_empty() {
+                    true => card.name.clone(),
+                    false => "the agents".to_owned(),
+                };
+                secrets_view::ask_before_sending(&found, &agent, Rc::new(answered), window, cx);
+                return;
+            }
         }
         let worktree = match self.place {
             Where::Folder => None,

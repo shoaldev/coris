@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::io::{BufRead as _, BufReader, Read, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -19,6 +19,7 @@ use futures::channel::mpsc;
 use serde_json::Value;
 
 use crate::sandbox;
+use crate::secrets::Names;
 use crate::{AgentDefinition, ResolvedCommand};
 
 /// What starts an agent's process.
@@ -39,6 +40,8 @@ pub struct Spawn {
     /// Codex runs commands in its sandbox as Coris wants it (`092` R4), with
     /// the network open or closed for every session.
     pub sandbox: Option<bool>,
+    /// The files its commands cannot read there (`093` R4).
+    pub secrets: Names,
 }
 
 impl Spawn {
@@ -63,7 +66,8 @@ impl Spawn {
         if self.agent.id == sandbox::CODEX && (!self.trust.is_empty() || self.sandbox.is_some()) {
             let own = env.iter().find(|(k, _)| k == CODEX_CONFIG);
             let own = own.map(|(_, v)| v.to_string_lossy().into_owned());
-            let sandbox = self.sandbox.map(|n| (n, sandbox::closed_places(&env)));
+            let closed = || (sandbox::closed_places(&env), &self.secrets);
+            let sandbox = self.sandbox.map(|n| (n, closed()));
             if let Some(config) = codex_config(own.as_deref(), &self.trust, sandbox) {
                 env.retain(|(k, _)| k != CODEX_CONFIG);
                 env.push((CODEX_CONFIG.into(), config.into()));
@@ -79,20 +83,32 @@ const CODEX_CONFIG: &str = "CODEX_CONFIG";
 /// the MCP servers of its `.codex/config.toml`; this wins over a word in the
 /// user's own Codex settings too. `None` when `own` does not read: the
 /// adapter then refuses to start and says so. `sandbox`: whether commands
-/// reach the network, and the places they cannot read (`092` R4).
+/// reach the network, and the places (`092` R4) and secret files (`093` R4)
+/// they cannot read.
 fn codex_config(
     own: Option<&str>,
     folders: &BTreeMap<PathBuf, bool>,
-    sandbox: Option<(bool, Vec<PathBuf>)>,
+    sandbox: Option<(bool, (Vec<PathBuf>, &Names))>,
 ) -> Option<String> {
     let mut config: Value = match own {
         Some(own) if !own.is_empty() => serde_json::from_str(own).ok()?,
         _ => serde_json::json!({}),
     };
-    if let Some((network, closed)) = sandbox {
+    if let Some((network, (closed, secrets))) = sandbox {
         let closed = closed.iter().map(|p| (p.to_string_lossy(), "deny".into()));
-        let closed: serde_json::Map<String, Value> =
+        let mut closed: serde_json::Map<String, Value> =
             closed.map(|(p, v)| (p.into_owned(), v)).collect();
+        let secrets = secrets
+            .remaining()
+            .into_iter()
+            .map(|p| match p.contains('/') {
+                true => (p, "deny".into()),
+                false => (format!("**/{p}"), "deny".into()),
+            });
+        let secrets: serde_json::Map<String, Value> = secrets.collect();
+        if !secrets.is_empty() {
+            closed.insert(":workspace_roots".into(), secrets.into());
+        }
         // Without a list every address is refused.
         let mut reach = serde_json::json!({ "enabled": true, "allow_local_binding": true });
         if network {
@@ -149,7 +165,13 @@ pub struct TrafficLog {
     own: Arc<Mutex<HashSet<String>>>,
     /// The prompts of parts of a split (`090` FR-018).
     prompts: Arc<Mutex<HashSet<String>>>,
+    /// Which files are secret, and in which folders (`093` FR-009).
+    files: Arc<Mutex<Vec<SecretFiles>>>,
+    /// The calls that named one: a later report of them may not.
+    file_calls: Arc<Mutex<HashSet<String>>>,
 }
+
+type SecretFiles = (Names, Vec<PathBuf>);
 
 impl TrafficLog {
     /// A log that also redacts these values (the entry's `env`).
@@ -160,6 +182,16 @@ impl TrafficLog {
             tasks: Arc::default(),
             own: Arc::default(),
             prompts: Arc::default(),
+            files: Arc::new(Mutex::new(vec![(Names::own(), Vec::new())])),
+            file_calls: Arc::default(),
+        }
+    }
+
+    /// Logs the contents of these files by their length.
+    pub fn hide_files(&self, names: Names, folders: Vec<PathBuf>) {
+        let mut files = self.files.lock().expect("traffic log lock");
+        if !files.iter().any(|f| f.0 == names && f.1 == folders) {
+            files.push((names, folders));
         }
     }
 
@@ -170,6 +202,16 @@ impl TrafficLog {
     }
 
     pub fn push(&self, direction: &str, line: &str) {
+        let line = {
+            let files = self.files.lock().expect("traffic log lock");
+            let secret = |path: &Path| {
+                let mut files = files.iter();
+                files.any(|(names, folders)| names.leads_to_secret(path, folders))
+            };
+            let mut calls = self.file_calls.lock().expect("traffic log lock");
+            without_files(line, &secret, &mut calls)
+        };
+        let line = &*line;
         let mut tasks = self.tasks.lock().expect("traffic log lock");
         let new = new_tasks(line, &tasks);
         tasks.extend(new.iter().cloned());
@@ -203,6 +245,88 @@ impl TrafficLog {
             .iter()
             .cloned()
             .collect()
+    }
+}
+
+/// What a call says or returns, beside its files.
+const CONTENTS: [&str; 5] = ["rawInput", "rawOutput", "content", "output", "_meta"];
+
+/// `line` without what secret files hold: the calls that name one, a file
+/// written through Coris, and one inside a prompt.
+fn without_files<'a>(
+    line: &'a str,
+    secret: &dyn Fn(&Path) -> bool,
+    calls: &mut HashSet<String>,
+) -> Cow<'a, str> {
+    let concerned = ["\"path\"", "\"uri\"", "file_path"]
+        .iter()
+        .any(|word| line.contains(word));
+    let concerned = concerned || calls.iter().any(|id| line.contains(id));
+    let json = concerned.then(|| serde_json::from_str::<Value>(line).ok());
+    let Some(mut json) = json.flatten() else {
+        return Cow::Borrowed(line);
+    };
+    match hide_files(&mut json, secret, calls) {
+        true => Cow::Owned(json.to_string()),
+        false => Cow::Borrowed(line),
+    }
+}
+
+/// Whether something was hidden.
+fn hide_files(
+    json: &mut Value,
+    secret: &dyn Fn(&Path) -> bool,
+    calls: &mut HashSet<String>,
+) -> bool {
+    let is = |path: Option<&Value>| {
+        path.and_then(Value::as_str)
+            .is_some_and(|p| secret(Path::new(p)))
+    };
+    let names_one = |list: Option<&Value>| {
+        let mut list = list.and_then(Value::as_array).into_iter().flatten();
+        list.any(|item| is(item.get("path")))
+    };
+    match json {
+        Value::Array(list) => list
+            .iter_mut()
+            .fold(false, |any, v| hide_files(v, secret, calls) | any),
+        Value::Object(map) => {
+            let input = map.get("rawInput");
+            let call = map.contains_key("toolCallId")
+                && (names_one(map.get("locations"))
+                    || names_one(map.get("content"))
+                    || ["path", "file_path"]
+                        .iter()
+                        .any(|k| is(input.and_then(|i| i.get(*k)))));
+            let id = map.get("toolCallId").and_then(Value::as_str);
+            if let Some(id) = id.filter(|_| call) {
+                calls.insert(id.to_owned());
+            }
+            let call = call || id.is_some_and(|id| calls.contains(id));
+            let uri = map.get("uri").and_then(Value::as_str).unwrap_or_default();
+            let file = uri
+                .split('#')
+                .next()
+                .and_then(|u| u.strip_prefix("file://"));
+            let file = file.is_some_and(|p| secret(Path::new(p)));
+            let hidden: &[&str] = match () {
+                _ if call => &CONTENTS,
+                _ if file => &["text", "blob"],
+                _ if is(map.get("path")) => &["content", "oldText", "newText"],
+                _ => &[],
+            };
+            let mut any = false;
+            for (key, value) in map {
+                if hidden.contains(&key.as_str()) {
+                    hide(value);
+                    any = true;
+                } else {
+                    any |= hide_files(value, secret, calls);
+                }
+            }
+            any
+        }
+        _ => false,
     }
 }
 
@@ -969,6 +1093,7 @@ mod tests {
             suggestions: true,
             trust: BTreeMap::new(),
             sandbox: None,
+            secrets: Default::default(),
         }
     }
 
@@ -1062,6 +1187,74 @@ mod tests {
         assert_eq!(open["model"], "m");
         assert_eq!(open["features"]["x"], true);
         assert!(open["permissions"]["mine"].is_object());
+    }
+
+    /// `093` R4.
+    #[test]
+    fn codex_is_told_which_files_are_secret() {
+        let mut spawn = spawn("codex", &[]);
+        spawn.sandbox = Some(true);
+        spawn.secrets = Names::own();
+        spawn.secrets.add("conf/k.json", true);
+        let env = spawn.environment();
+        let text = env.iter().find(|(k, _)| k == CODEX_CONFIG).unwrap();
+        let config = serde_json::from_str::<Value>(text.1.to_str().unwrap()).unwrap();
+        let files = &config["permissions"]["coris"]["filesystem"][":workspace_roots"];
+        assert_eq!(files["**/.[eE][nN][vV]"], "deny");
+        assert_eq!(files["[cC][oO][nN][fF]/[kK].[jJ][sS][oO][nN]"], "deny");
+    }
+
+    /// `093` FR-009: calls, prompts and files written through Coris.
+    #[test]
+    fn the_log_leaves_out_what_secret_files_hold() {
+        let log = TrafficLog::new(Vec::new());
+        log.hide_files(Names::own(), vec!["/w".into()]);
+        let mut id = 0;
+        let mut call = |more: Value| {
+            id += 1;
+            let mut call = serde_json::json!({ "toolCallId": format!("t{id}") });
+            let more = more.as_object().unwrap().clone();
+            call.as_object_mut().unwrap().extend(more);
+            serde_json::json!({ "params": { "update": call } })
+        };
+        for (line, hidden) in [
+            (
+                call(
+                    serde_json::json!({ "locations": [{ "path": "/w/.env" }], "rawOutput": "value" }),
+                ),
+                true,
+            ),
+            (
+                call(
+                    serde_json::json!({ "rawInput": { "file_path": "/w/.env", "content": "value" } }),
+                ),
+                true,
+            ),
+            (
+                call(
+                    serde_json::json!({ "content": [{ "type": "diff", "path": "/w/.env", "newText": "value" }] }),
+                ),
+                true,
+            ),
+            (
+                call(
+                    serde_json::json!({ "locations": [{ "path": "/w/a.rs" }], "rawOutput": "value" }),
+                ),
+                false,
+            ),
+            (
+                serde_json::json!({ "prompt": [{ "resource": { "uri": "file:///w/.env#L1-L2", "text": "value" } }] }),
+                true,
+            ),
+            (
+                serde_json::json!({ "method": "fs/write_text_file", "params": { "path": "/w/.env", "content": "value" } }),
+                true,
+            ),
+        ] {
+            log.push("\u{2190}", &line.to_string());
+            let last = log.lines().pop().unwrap();
+            assert_eq!(last.contains("value"), !hidden, "{last}");
+        }
     }
 
     #[test]

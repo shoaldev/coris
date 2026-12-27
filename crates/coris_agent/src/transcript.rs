@@ -1098,6 +1098,7 @@ mod tests {
             parent: None,
             mcp: None,
             pictures: vec![],
+            secret: false,
         };
         let entries = vec![
             user(OutgoingMessage {
@@ -1269,6 +1270,7 @@ mod tests {
             parent: None,
             mcp: None,
             pictures: vec![],
+            secret: false,
         };
         let entries = vec![
             user(OutgoingMessage::text("Add a refund endpoint")),
@@ -1330,6 +1332,7 @@ mod tests {
                 reach: Default::default(),
                 hosts: Vec::new(),
                 says: None,
+                secrets: Vec::new(),
             },
             text: "# Refunds\n\n1. test\n".into(),
         });

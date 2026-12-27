@@ -290,6 +290,7 @@ mod tests {
                 parent: None,
                 mcp: None,
                 pictures: vec![],
+                secret: false,
             })
         };
         assert_eq!(last_agent_test(&[]), None);

@@ -100,6 +100,7 @@ mod sandbox_view;
 mod scrollbars;
 mod search;
 mod searching;
+mod secrets_view;
 mod select_menu;
 mod send_to_session;
 mod sending_results;

@@ -81,8 +81,8 @@ pub(crate) struct AgentInfo {
 /// folder it reads the user's settings only, as those of the folder run hooks
 /// and MCP servers before any request reaches Coris (`015` FR-017). In any
 /// other it takes up no changed settings or skills while it runs, and asks
-/// before it edits them (`091` R5). Then the sandbox (`092`). Other agents ignore
-/// them.
+/// before it edits them (`091` R5). Then the sandbox (`092`) and the secret
+/// files (`093`). Other agents ignore them.
 fn claude_options(launch: &McpLaunch, suggest: bool) -> serde_json::Value {
     let mut disallowed = launch.disallowed();
     disallowed.push("ListAgents".into());
@@ -104,7 +104,24 @@ fn claude_options(launch: &McpLaunch, suggest: bool) -> serde_json::Value {
         options["settings"]["permissions"] = serde_json::json!({ "ask": guards(&launch.guarded) });
     }
     add_sandbox(&mut options, &launch.sandbox);
+    let told = &launch.secrets;
+    if !told.ask.is_empty() {
+        ask_for(&mut options, told.ask.clone());
+    }
+    if !told.closed.is_empty() {
+        options["sandbox"]["filesystem"] = serde_json::json!({ "denyRead": told.closed });
+    }
     options
+}
+
+/// Adds rules for what asks in every mode of Claude Code.
+fn ask_for(options: &mut serde_json::Value, rules: Vec<String>) {
+    let ask = &mut options["settings"]["permissions"]["ask"];
+    if !ask.is_array() {
+        *ask = serde_json::json!([]);
+    }
+    let ask = ask.as_array_mut().expect("a list");
+    ask.extend(rules.into_iter().map(serde_json::Value::from));
 }
 
 /// Turns the command `allowed_domains` names addresses in into a request: a
@@ -138,14 +155,9 @@ fn add_sandbox(options: &mut serde_json::Value, wish: &Wish) {
         sandbox["allowUnsandboxedCommands"] = false.into();
     }
     options["sandbox"] = sandbox;
-    let settings = &mut options["settings"];
-    let ask = &mut settings["permissions"]["ask"];
-    if !ask.is_array() {
-        *ask = serde_json::json!([]);
-    }
-    let rules = ["Bash", "Monitor"].map(|t| format!("{t}(dangerouslyDisableSandbox:true)").into());
-    ask.as_array_mut().expect("a list").extend(rules);
-    settings["hooks"]["PreToolUse"] = serde_json::json!([{
+    let rules = ["Bash", "Monitor"].map(|t| format!("{t}(dangerouslyDisableSandbox:true)"));
+    ask_for(options, rules.into());
+    options["settings"]["hooks"]["PreToolUse"] = serde_json::json!([{
         "matcher": "Bash|Monitor",
         "hooks": [{ "type": "command", "command": ASK_FOR_ADDRESSES }],
     }]);

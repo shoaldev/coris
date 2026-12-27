@@ -582,7 +582,14 @@ impl Shell {
         for (index, (token, mention)) in mentions.iter().enumerate() {
             let input = self.mention_input(id, mention, cx);
             match resolve_mention(index, mention, input) {
-                Ok(context) => resolved.push(context),
+                Ok(mut context) => {
+                    let agents = self.agents.read(cx);
+                    let secret = agents.secret_files_of(id, mention.file().into_iter());
+                    if !secret.is_empty() {
+                        context.secret = context.text.take();
+                    }
+                    resolved.push(context)
+                }
                 Err(_) => {
                     self.agents.update(cx, |a, cx| {
                         if let Some(s) = a.session_mut(id) {

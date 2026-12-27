@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use crate::permissions::Level;
 
-const CLAUDE: &str = "claude-code";
+pub(crate) const CLAUDE: &str = "claude-code";
 pub(crate) const CODEX: &str = "codex";
 
 /// The mode of Codex whose commands ask the user before they leave.
@@ -46,6 +46,10 @@ pub struct Wish {
     pub locked: bool,
     /// Commands the user's own settings of Claude Code leave out of it.
     pub excluded: Vec<String>,
+    /// Which files are secret (`093`), whether or not the sandbox is on.
+    pub secrets: crate::secrets::Names,
+    /// Those the user let the session's commands read.
+    pub opened: Vec<PathBuf>,
 }
 
 impl Default for Wish {
@@ -55,6 +59,8 @@ impl Default for Wish {
             network: Level::Ask,
             locked: false,
             excluded: Vec::new(),
+            secrets: crate::secrets::Names::default(),
+            opened: Vec::new(),
         }
     }
 }

@@ -4603,6 +4603,21 @@ fn tool_row(
                 .child("failed")
                 .into_any_element(),
         )
+    } else if call.secret && call.status == ToolStatus::Completed {
+        const TEXT: &str = "contents not kept";
+        let tip = "Coris does not keep what is in secret files.";
+        Some(
+            div()
+                .id(eid("tool-not-kept", ix))
+                .flex_shrink_0()
+                .text_color(color(theme::MUTED))
+                .aria_label(TEXT)
+                .aria_description(tip)
+                .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+                .child(TEXT)
+                .test_support()
+                .into_any_element(),
+        )
     } else if !call.output.is_empty() && call.status.is_finished() {
         let lines: usize = call.output.iter().map(|o| o.lines().count()).sum();
         Some(
@@ -4705,8 +4720,15 @@ fn tool_row(
         .when(has_body, |r| r.child(chevron(item.expanded)))
         .test_support();
     let mut frame = div().flex().flex_col().child(row);
-    if let Some(sandbox_view::CommandLine::Stopped(stopped)) = &item.sandbox {
-        frame = frame.child(sandbox_view::stopped_line(ix, stopped));
+    match &item.sandbox {
+        Some(sandbox_view::CommandLine::Stopped(stopped)) => {
+            frame = frame.child(sandbox_view::stopped_line(ix, stopped));
+        }
+        Some(sandbox_view::CommandLine::CouldNotRead(file, can)) => {
+            let line = sandbox_view::could_not_read_line(ix, file, *can, shell, sid);
+            frame = frame.child(line);
+        }
+        _ => {}
     }
     if !item.expanded {
         return frame.into_any_element();
@@ -4761,7 +4783,11 @@ fn tool_row(
                 .test_support(),
         );
     }
-    for (n, diff) in call.diffs.iter().enumerate() {
+    // A change of a secret file is without its texts once it was saved.
+    let empty = |d: &coris_agent::ProposedDiff| {
+        d.secret && d.new_text.is_empty() && d.old_text.as_deref().unwrap_or_default().is_empty()
+    };
+    for (n, diff) in call.diffs.iter().enumerate().filter(|(_, d)| !empty(d)) {
         let file =
             coris_git::diff_texts(&diff.path, diff.old_text.as_deref(), Some(&diff.new_text));
         let lines: Vec<(LineKind, String)> = file
@@ -4796,6 +4822,9 @@ fn tool_row(
 fn outcome(state: &PermissionState) -> &'static str {
     match state {
         PermissionState::Pending => "",
+        PermissionState::Decided { option, .. } if option == coris_agent::FOR_SESSION => {
+            "Allowed for this session"
+        }
         PermissionState::Decided { kind, .. } => match kind {
             PermissionOptionKind::AllowOnce => "Allowed once",
             PermissionOptionKind::AllowAlways => "Always allowed",
@@ -4837,6 +4866,7 @@ fn permission_element(
     // button stands out (`092`).
     let ask = item.sandbox_ask.clone();
     let words = ask.as_ref().map(|a| (a.allow, a.warns.is_none()));
+    let for_session = ask.as_ref().is_some_and(|a| a.for_session);
     // One about the plan mode has the buttons and keys of a plan (`069`).
     let about_plan = request.kind == PermissionKind::Plan;
     let options = request.options.iter().filter(|_| !about_plan);
@@ -4844,6 +4874,9 @@ fn permission_element(
         let (sid, request_id, option_id) = (sid.clone(), request.id, option.id.clone());
         let primary = Some(n) == first_allow && words.is_none_or(|(_, stands_out)| stands_out);
         let label = match words {
+            Some(_) if for_session && option.kind == PermissionOptionKind::AllowAlways => {
+                option.label.clone()
+            }
             Some((allow, _)) if option.kind.allows() => allow.to_owned(),
             Some(_) => "Deny".to_owned(),
             None => option.label.clone(),
@@ -5687,6 +5720,7 @@ mod tests {
             parent: None,
             mcp: None,
             pictures: vec![],
+            secret: false,
         };
         let target = |command: &str| tool_target(&call(command), std::path::Path::new("/w"), &[]);
         assert_eq!(target("cargo test"), "cargo test");

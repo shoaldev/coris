@@ -423,6 +423,36 @@ impl Step {
 
     /// A permission for a tool that is not a command, such as an MCP tool,
     /// titled `title`, with the options of [`Step::ask_command`].
+    /// Claude Code's reading tool on `path` (`093`): the call, its request,
+    /// and after a yes the text it returned.
+    pub fn ask_read(tool_call: &str, path: &std::path::Path, text: &str) -> Vec<Step> {
+        let title = format!("Read {}", path.display());
+        let call = Step::Tool {
+            id: tool_call.into(),
+            kind: ToolKind::Read,
+            title: title.clone(),
+            status: ToolStatus::Pending,
+            locations: vec![path.to_path_buf()],
+            line: None,
+            command: None,
+            output: Vec::new(),
+            diff: None,
+            subagent: None,
+            parent: None,
+        };
+        let mut ask = Step::ask_titled(tool_call, &title);
+        if let Step::AskPermission { kind, .. } = &mut ask {
+            *kind = ToolKind::Read;
+        }
+        let read = Step::Update {
+            id: tool_call.into(),
+            status: Some(ToolStatus::Completed),
+            output: Some(vec![text.into()]),
+        };
+        let ask = ask.then_on(Some(PermissionOptionKind::AllowOnce), vec![read]);
+        vec![call, ask]
+    }
+
     pub fn ask_titled(tool_call: &str, title: &str) -> Step {
         let mut step = Step::ask_command(tool_call, title);
         if let Step::AskPermission {

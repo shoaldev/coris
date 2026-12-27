@@ -72,7 +72,7 @@ impl SavedSession {
             version: VERSION,
             info: saved_info(info),
             entries: conversation.entries().iter().map(Entry::to_saved).collect(),
-            review: review.clone(),
+            review: review.to_saved(),
             comments: Comments::default(),
             plan_comments: PlanComments::default(),
             findings: Findings::default(),
@@ -556,6 +556,7 @@ pub(crate) mod tests {
             reach: Default::default(),
             hosts: Vec::new(),
             says: None,
+            secrets: Vec::new(),
         }));
         let saved = SavedSession::from_live(&info(), &c, &ReviewStore::default());
         let back = SavedSession::from_json(&saved.to_json()).unwrap();
@@ -593,6 +594,7 @@ pub(crate) mod tests {
                 parent: None,
                 mcp: None,
                 pictures: vec![],
+                secret: false,
             })
         };
         let saved = SavedSession {
@@ -947,6 +949,7 @@ pub(crate) mod tests {
             reach: Default::default(),
             hosts: Vec::new(),
             says: None,
+            secrets: Vec::new(),
         };
         let decided = |id: u64, option: &str, kind| Update::PermissionState {
             id: RequestId(id),
@@ -1200,6 +1203,7 @@ pub(crate) mod tests {
             parent: None,
             mcp: None,
             pictures: vec![],
+            secret: false,
         })
     }
 

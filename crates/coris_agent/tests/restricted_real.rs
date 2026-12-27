@@ -122,6 +122,7 @@ impl Folder {
             suggestions: false,
             trust,
             sandbox: None,
+            secrets: Default::default(),
         });
         let id = SessionId::new();
         process.set_mcp(

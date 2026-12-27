@@ -4,6 +4,7 @@
 //! (`contracts/ui.md`).
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use coris_agent::permissions::Level;
@@ -16,8 +17,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, App, ClickEvent, ClipboardItem, Context, FontWeight, HighlightStyle,
     InteractiveElement as _, IntoElement as _, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, TestSupportExt as _, Window,
-    deferred, div,
+    StatefulInteractiveElement as _, Styled as _, StyledText, TestSupportExt as _, WeakEntity,
+    Window, deferred, div,
 };
 
 use crate::Shell;
@@ -188,6 +189,10 @@ fn limits(state: &Sandbox, facts: &Facts, info: &SessionInfo, cx: &App) -> Vec<A
         _ => ("Reaches this computer only", false),
     };
     let reads = "Can read most of your files, but not your keys for SSH and cloud tools";
+    let secrets = match facts.wish.secrets.is_secret(Path::new(".env"), &[]) {
+        true => "Cannot read secret files, such as .env",
+        false => "Cannot read secret files",
+    };
     debug_assert_eq!(*state, Sandbox::On);
     vec![
         line(
@@ -211,7 +216,46 @@ fn limits(state: &Sandbox, facts: &Facts, info: &SessionInfo, cx: &App) -> Vec<A
             led(reads, "Can read".len()),
             reads.into(),
         ),
+        line(
+            "sandbox-secrets",
+            Codicon::Lock,
+            theme::MUTED,
+            led(secrets, "Cannot read".len()),
+            secrets.into(),
+        ),
     ]
+}
+
+/// The secret files the user opened to the commands of this session.
+fn opened_files(info: &SessionInfo, files: &[PathBuf], cx: &Context<Shell>) -> Vec<AnyElement> {
+    let row = |(n, file): (usize, &PathBuf)| {
+        let text = format!("Can read {}", crate::secrets_view::name_of(file));
+        let (id, file) = (info.id.clone(), file.clone());
+        let close = link(eid("sandbox-close-file", n), "Close Again")
+            .role(Role::Button)
+            .tab_index(0)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.agents
+                    .update(cx, |a, cx| a.close_to_commands(&id, &file, cx))
+            }))
+            .test_support();
+        div()
+            .id(eid("sandbox-opened-file", n))
+            .aria_label(text.clone())
+            .flex()
+            .items_center()
+            .gap(size(theme::SPACE_8))
+            .child(codicon(
+                Codicon::Warning,
+                theme::ICON_SIZE_SMALL,
+                theme::WARNING,
+            ))
+            .child(div().flex_1().min_w_0().child(text))
+            .child(close)
+            .test_support()
+            .into_any_element()
+    };
+    files.iter().enumerate().map(row).collect()
 }
 
 /// What does not hold as one would think, each only where it is true.
@@ -332,6 +376,9 @@ fn popover(state: &Sandbox, facts: &Facts, info: &SessionInfo, cx: &Context<Shel
         Sandbox::Missing(what) => vec![says(format!("The sandbox cannot start: {what}."))],
         Sandbox::Absent => vec![says(anywhere.into())],
     };
+    if *state == Sandbox::On {
+        body.extend(opened_files(info, &facts.opened, cx));
+    }
     let notes = notes(state, facts, info);
     let outside = (*state == Sandbox::On).then(|| {
         let text = format!(
@@ -598,7 +645,8 @@ fn shown(text: &str) -> String {
     coris_project::brings::plain(text)
 }
 
-/// The words of a request that widens the sandbox (cards 4 to 6).
+/// The words of a request that widens the sandbox (cards 4 to 6), or that
+/// is to read a secret file (`093`).
 #[derive(Clone)]
 pub(crate) struct Ask {
     pub title: String,
@@ -608,6 +656,8 @@ pub(crate) struct Ask {
     pub hosts: Vec<String>,
     /// Why no button stands out, in the user's words.
     pub warns: Option<&'static str>,
+    /// Beside the yes for this once there is one for the session (`093`).
+    pub for_session: bool,
     /// "for this command", "3 commands are running".
     pub about: Option<String>,
     pub command: Option<String>,
@@ -617,8 +667,25 @@ pub(crate) struct Ask {
 
 /// `running`: the commands of the session that run now.
 pub(crate) fn ask(request: &PermissionRequest, running: &[String]) -> Option<Ask> {
-    if !request.widens_sandbox() {
+    if !request.on_card_only() {
         return None;
+    }
+    if let [first, more @ ..] = &*request.secrets {
+        let name = crate::secrets_view::name_of(first);
+        let paths = request.secrets.iter().map(|p| shown(&p.to_string_lossy()));
+        return Some(Ask {
+            title: match more {
+                [] => format!("Read the secret file {name}?"),
+                _ => format!("Read {} secret files?", request.secrets.len()),
+            },
+            allow: "Allow once",
+            warns: Some("Its contents then go to the agent and its provider."),
+            for_session: true,
+            about: None,
+            command: Some(paths.collect::<Vec<_>>().join("\n")),
+            says: None,
+            hosts: Vec::new(),
+        });
     }
     let hosts: Vec<String> = request.hosts.iter().map(|h| shown(h)).collect();
     // An address nobody can read is none to say yes to.
@@ -634,6 +701,7 @@ pub(crate) fn ask(request: &PermissionRequest, running: &[String]) -> Option<Ask
             title: "Run outside the sandbox?".into(),
             allow: "Allow once",
             warns: Some("It can then change any of your files and reach any address."),
+            for_session: false,
             about: None,
             command: request.command.clone(),
             says: request.says.as_deref().map(shown),
@@ -644,6 +712,7 @@ pub(crate) fn ask(request: &PermissionRequest, running: &[String]) -> Option<Ask
             title: one("Run and connect to"),
             allow: "Allow once",
             warns: hides,
+            for_session: false,
             about: None,
             command: request.command.clone(),
             says: None,
@@ -654,6 +723,7 @@ pub(crate) fn ask(request: &PermissionRequest, running: &[String]) -> Option<Ask
             title: one("Connect to"),
             allow: "Allow for this session",
             warns: hides,
+            for_session: false,
             about: match running {
                 [] => None,
                 [_] => Some("for this command".into()),
@@ -788,6 +858,9 @@ pub(crate) fn running_commands(session: &SessionView) -> Vec<String> {
 pub(crate) enum CommandLine {
     Outside,
     Stopped(Stopped),
+    /// The secret file it could not read, and whether the user can let it
+    /// (`093` US2).
+    CouldNotRead(PathBuf, bool),
 }
 
 pub(crate) fn command_line(
@@ -806,6 +879,12 @@ pub(crate) fn command_line(
     }
     if call.status != ToolStatus::Failed {
         return None;
+    }
+    if let Some(file) = agents.could_not_read(&session.info.id, &call.output) {
+        // Codex would open it to all of its sessions: it asks by itself to
+        // run outside (`093` R4).
+        let can = session.info.agent_id != CODEX;
+        return Some(CommandLine::CouldNotRead(file, can));
     }
     let stopped = sandbox::stopped(&call.output)?;
     let on = || matches!(agents.sandbox(&session.info.id), Sandbox::On | Sandbox::Own);
@@ -856,6 +935,50 @@ pub(crate) fn stopped_line(ix: usize, stopped: &Stopped) -> AnyElement {
                 .mt(size(theme::SPACE_2)),
         )
         .child(div().flex_1().min_w_0().child(text))
+        .test_support()
+        .into_any_element()
+}
+
+/// "Could not read .env", with the way to let it.
+pub(crate) fn could_not_read_line(
+    ix: usize,
+    file: &Path,
+    can: bool,
+    shell: &WeakEntity<Shell>,
+    id: &SessionId,
+) -> AnyElement {
+    const LET: &str = "Let Commands Read It\u{2026}";
+    let text = format!("Could not read {}", crate::secrets_view::name_of(file));
+    let (shell, id, file) = (shell.clone(), id.clone(), file.to_path_buf());
+    let open = link(eid("tool-let-read", ix), LET)
+        .role(Role::Button)
+        .tab_index(0)
+        .on_click(move |_: &ClickEvent, window, cx: &mut App| {
+            let ask = |this: &mut Shell, cx: &mut Context<Shell>| {
+                this.ask_open_to_commands(&id, file.clone(), window, cx)
+            };
+            shell.update(cx, ask).ok();
+        })
+        .test_support();
+    div()
+        .id(eid("tool-could-not-read", ix))
+        .role(Role::Status)
+        .aria_label(text.clone())
+        .ml(size(theme::SPACE_6 + theme::SPACE_12 + theme::SPACE_8))
+        .pb(size(theme::SPACE_4))
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(size(theme::SPACE_6))
+        .text_size(theme::text(theme::TEXT_SM))
+        .text_color(color(theme::WARNING))
+        .child(codicon(
+            Codicon::TerminalSecure,
+            theme::ICON_SIZE_SMALL,
+            theme::WARNING,
+        ))
+        .child(text)
+        .when(can, |line| line.child(open))
         .test_support()
         .into_any_element()
 }

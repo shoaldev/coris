@@ -37,6 +37,7 @@ mod registry;
 mod review;
 pub mod sandbox;
 mod saved;
+pub mod secrets;
 pub mod split;
 pub mod suggestion;
 pub mod tasks;
@@ -66,10 +67,10 @@ pub use compose::{
 };
 pub use conversation::{
     Change, CheckpointRef, CompactionStatus, Conversation, CursorAnchor, EntityRef, Entry,
-    LoginMethod, Notice, PermissionKind, PermissionOption, PermissionOptionKind, PermissionRequest,
-    PermissionState, PlanItem, PlanStatus, ProposedDiff, Restore, SendState, Subagent,
-    SubagentMessage, SubagentPatch, SubagentState, ToolCall, ToolCallFields, ToolGroup, ToolKind,
-    ToolStatus, TurnRecord, Update,
+    FOR_SESSION, LoginMethod, Notice, PermissionKind, PermissionOption, PermissionOptionKind,
+    PermissionRequest, PermissionState, PlanItem, PlanStatus, ProposedDiff, Restore, SendState,
+    Subagent, SubagentMessage, SubagentPatch, SubagentState, ToolCall, ToolCallFields, ToolGroup,
+    ToolKind, ToolStatus, TurnRecord, Update,
 };
 pub use driver::{AgentEvent, AgentProcess, HiddenError, ProcessEvent, SessionEvent};
 pub use findings::{CodeReview, Finding, FindingRef, Findings};

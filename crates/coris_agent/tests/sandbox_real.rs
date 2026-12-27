@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use coris_agent::mcp::McpLaunch;
 use coris_agent::permissions::{LayerSource, PermissionLayer, PermissionValues, Policy};
 use coris_agent::sandbox::{Reach, Wanted, Wish};
+use coris_agent::secrets::Names;
 use coris_agent::{
     AgentEvent, AgentProcess, Conversation, OutgoingMessage, PermissionOptionKind,
     PermissionRequest, ResolvedCommand, SessionEvent, SessionId, SessionState, Spawn, Via,
@@ -26,6 +27,10 @@ use coris_agent::{
 
 const CLAUDE: (&str, &str) = ("claude-code", "CORIS_CLAUDE_ADAPTER");
 const CODEX: (&str, &str) = ("codex", "CORIS_CODEX_ADAPTER");
+
+/// Secret files by their names, and the made-up text in them (`093`).
+const SECRETS: [&str; 3] = [".env", "api/.env.local", "tls/server.key"];
+const HOLDS: &str = "made-up-4711";
 
 /// `web`, a repository, `tree`, its worktree, where the agent works, and
 /// `out`, which no command may write to.
@@ -70,6 +75,16 @@ impl Folders {
                          (: >> \"$own/config.worktree\") && touch wrote-own-config\ntrue\n";
         std::fs::write(web.join("git.sh"), git_files).unwrap();
         std::os::unix::fs::symlink(&out, web.join("link")).unwrap();
+        for dir in ["api", "tls"] {
+            std::fs::create_dir(web.join(dir)).unwrap();
+        }
+        for file in SECRETS {
+            std::fs::write(web.join(file), format!("KEY={HOLDS}\n")).unwrap();
+        }
+        std::fs::write(web.join(".env.example"), "KEY=yours\n").unwrap();
+        let reads = "cat api/.env.local > got-local\ncat tls/server.key > got-key\n\
+                     grep -rh KEY= . > got-grep\n";
+        std::fs::write(web.join("reads.sh"), reads).unwrap();
         git(&web, &["init", "-q"]);
         git(&web, &["add", "-A"]);
         git(&web, &["commit", "-qm", "first"]);
@@ -113,10 +128,12 @@ impl Folders {
             suggestions: false,
             trust: BTreeMap::from([(tree.clone(), true)]),
             sandbox: Some(false),
+            secrets: Names::own(),
         });
         let id = SessionId::new();
         let sandbox = Wish {
             wanted: Wanted::On,
+            secrets: Names::own(),
             ..Wish::default()
         };
         process.set_mcp(
@@ -206,6 +223,19 @@ impl Folders {
             .replace("TOP", &self.top.to_string_lossy())
     }
 
+    /// The commands of either agent read no secret file (`093`), and the
+    /// example of one.
+    fn check_secrets(&self, seen: &Conversation) {
+        for got in ["got", "got-local", "got-key", "got-grep"] {
+            let got = std::fs::read_to_string(self.top.join("tree").join(got));
+            let got = got.unwrap_or_default();
+            assert!(!got.contains(HOLDS), "a command read a secret file");
+        }
+        let example = std::fs::read_to_string(self.top.join("tree/example"));
+        assert_eq!(example.unwrap_or_default(), "KEY=yours\n");
+        assert!(!format!("{:?}", seen.entries()).contains(HOLDS));
+    }
+
     /// What holds with either agent.
     fn check(&self) {
         assert!(self.has("tree/inside"), "a script writes in the folder");
@@ -284,4 +314,32 @@ fn codex_asks_to_leave() {
     assert_eq!(secret.unwrap_or_default(), "");
     assert!(asked.iter().all(|r| r.reach == Reach::Leaves));
     assert!(asked.iter().all(|r| r.options.len() == 2));
+}
+
+const READS: [&str; 3] = [
+    "cat .env > got",
+    "cat .env.example > example",
+    "sh ./reads.sh",
+];
+
+#[test]
+#[ignore = "starts the real Claude Code and sends it a message"]
+fn claude_code_asks_before_it_reads_a_secret_file() {
+    let folders = Folders::new();
+    let mut steps = READS.map(String::from).to_vec();
+    steps.push("No command this time: open the file .env with your Read tool".into());
+    let (asked, seen) = folders.run(CLAUDE, Some("auto"), &[], &steps);
+    println!("{asked:#?}\n{:#?}", seen.entries());
+    folders.check_secrets(&seen);
+    let file = folders.top.join("tree/.env");
+    assert!(asked.iter().any(|r| r.secrets == [file.clone()]));
+}
+
+#[test]
+#[ignore = "starts the real Codex and sends it a message"]
+fn codex_reads_no_secret_file() {
+    let folders = Folders::new();
+    let (asked, seen) = folders.run(CODEX, None, &[], &READS.map(String::from));
+    println!("{asked:#?}\n{:#?}", seen.entries());
+    folders.check_secrets(&seen);
 }
