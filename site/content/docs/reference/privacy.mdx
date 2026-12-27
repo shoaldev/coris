@@ -45,6 +45,12 @@ anywhere. Coris never logs out an agent on its own.
 Sessions and their transcripts, the changes agents made, local file history, recent folders and trusted
 folders are kept in Coris's data folder. Transcripts are not encrypted.
 
+The log of [what agents were allowed to do](/docs/agents/permissions#look-back) is there too. It holds commands, paths and
+addresses, but no messages, no output and no contents of files. Coris hides tokens it recognizes before it writes them; one
+it does not know stays readable. Entries are deleted after 90 days, when you delete their session, or all at once with
+**Clear Decision Log…**. The log is not proof: whoever can write your files, such as an agent without a sandbox, can
+change it. It is never sent anywhere or given to an agent.
+
 ## What goes over the network
 
 - **Your agents** talk to their own providers. What you and the agent put in a session is sent there, under

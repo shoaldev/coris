@@ -150,6 +150,26 @@ You are asked as well when you send a secret file yourself, attached or with `@`
 
 So Deny wins over Allow, even in Auto.
 
+## Look back
+
+Run **Show Decisions** from the command palette to see what the agents of all sessions did, and who or what allowed it:
+you, a rule, an action or a mode. You can filter by time, session, folder, agent, kind and more. Click an entry to see the
+whole command. From there:
+
+- **Open in Chat** goes to its place in the session.
+- **Show Rule** or **Show Setting** opens what decided in Settings.
+- **Deny Such Commands…** adds a Deny rule after you checked its pattern. It holds from the next request on, and undoes
+  nothing.
+
+Changes to permissions are in the list as well: a folder you trusted, a rule you added, a settings file that was changed
+outside Coris.
+
+**Not asked** means that the agent ran something by its own rules, without asking Coris. This is common with Claude Code for
+commands that only read. What the list leaves out: files read and searched without a question, and what hooks, MCP servers
+and the scripts behind a command did.
+
+Entries are kept for 90 days, and [deleted with their session](/docs/reference/privacy#what-is-on-your-computer).
+
 ## Trusted folders
 
 A folder is **Restricted** until you trust it. In a restricted folder agents cannot edit or run

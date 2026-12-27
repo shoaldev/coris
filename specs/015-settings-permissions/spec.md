@@ -122,7 +122,7 @@ The saved mode, actions, rules and trust decide what each agent session may do, 
 
 **The page**
 
-- **FR-001**: Permissions MUST open from the Settings navigation and show the mode, SANDBOX (`092`), ACTIONS, SECRET FILES (`093`), TRUSTED FOLDERS, COMMAND RULES and SAVED AS as in `SettingsPermissions.dc.html`.
+- **FR-001**: Permissions MUST open from the Settings navigation and show the mode, SANDBOX (`092`), ACTIONS, SECRET FILES (`093`), TRUSTED FOLDERS, COMMAND RULES and SAVED AS as in `SettingsPermissions.dc.html`. Under the description, "Show Decisions" opens the log of what these settings let through (`094`); a rule or a setting that an entry of the log leads to has a blue border until the next click.
 - **FR-002**: The mode and each action MUST allow one value at a time, with the hint and colors of User Story 1.
 - **FR-003**: Rules MUST be addable as Allow or Deny and removable; each change MUST be written to the selected scope's settings file at once, and the preview MUST follow every change of mode and action.
 - **FR-004**: The trust switches MUST toggle, update their label and description, and save the folder's trust in the user's own data.
