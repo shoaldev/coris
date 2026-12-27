@@ -8,9 +8,9 @@
 
 **Input**: User description: "A decision log: which agent did what, and which rule allowed it, across all sessions"
 
-**Design reference**: none yet. The screens listed below must be drawn in `shoaldev/shoal-design`, folder `coris/`, before the plan.
+**Design reference**: `shoaldev/shoal-design`, commit `e238e43` on branch `feat/coris-decision-log`
 
-**Screens**: to be drawn: the tab "Decisions" with its filters, one opened entry, the empty state, the link in `screens/SettingsPermissions.dc.html`
+**Screens**: `coris/screens/Decisions.dc.html`, `coris/screens/SettingsPermissions.dc.html`
 
 **Depends on**: `015-settings-permissions` (how decisions are made, their reason), `027-agent-sessions` (requests, history), `089-session-messages` and `090-split-work` (decisions about sessions). With `091`, `092` and `093` their decisions are logged as well.
 
@@ -25,7 +25,7 @@ This feature puts every decision in one list: when, which agent, in which sessio
 | Left out | Where it goes |
 |---|---|
 | What commands printed and what is in files | The chat of the session has it |
-| Reading and searching that the agent did without asking | The chat has it. There are hundreds in each session, and they would hide the rest |
+| Reading and searching that the agent did without asking | The chat has it. There are hundreds in each session, and they would hide the rest. The same goes for sessions that an agent lists or reads because the settings allow it |
 | Undoing what was done | Checkpoints (`064`) and git |
 | Sending the log anywhere, or an account of a team | Not planned here |
 | Export to a file | A later spec, if asked for |
@@ -58,8 +58,8 @@ The developer comes back after an hour with three agents in mode Auto. They open
 **Acceptance Scenarios**:
 
 1. **Given** a decision in any session of this workspace, **When** it is made, **Then** it is in the list: time, session, agent, folder, what (a command, a file, an address, another session), the outcome, and what decided.
-2. **Given** an entry, **When** it shows what decided, **Then** it reads one of: "You, once", "You, for this session", "You, always", "Rule `cargo test *` · User", "Action Edit files · api", "Mode Auto", "Restricted folder", "In the sandbox", or "Not asked".
-3. **Given** "Not asked", **When** the user points at it, **Then** it explains: "Claude Code ran this by its own rules, without asking Coris."
+2. **Given** an entry, **When** it shows what decided, **Then** it reads one of: "You, once", "You, for this session", "You, always", "Rule `cargo test *` · User", "2 rules · User", "Action Edit files in the workspace · api", "Mode Auto", "Restricted folder", "In the sandbox", "Side chat", "Tool turned off", "Cancelled", or "Not asked".
+3. **Given** "Not asked", **When** the user points at it, **Then** it explains: "Nobody. Claude Code ran this by its own rules, without asking Coris."
 4. **Given** the filters, **When** the user picks a session, a folder, an agent, a kind, an outcome, what decided or a time, or types text, **Then** the list follows at once and says how many entries match.
 5. **Given** an entry, **When** the user opens it, **Then** the whole command or path is shown, and "Open in Chat" goes to its place in the session, also an archived one.
 6. **Given** the list is open, **When** new decisions come, **Then** they appear without moving what the user is looking at.
@@ -77,7 +77,7 @@ The unexpected command was allowed by the rule `npm *`, which the developer had 
 
 **Acceptance Scenarios**:
 
-1. **Given** an entry decided by a rule, an action or a mode, **When** the user chooses "Show Rule" or "Show Setting", **Then** Settings › Permissions opens at the scope where it is written, with it marked. If it is no longer there, the entry says "Removed since".
+1. **Given** an entry decided by a rule, an action or a mode, **When** the user chooses "Show Rule" or "Show Setting", **Then** Settings › Permissions opens at the scope where it is written, with it marked. If it is no longer there, the entry says "Removed since". A mode that was chosen for the session only has no setting to show.
 2. **Given** an entry about a command, **When** the user chooses "Deny Such Commands…", **Then** Coris suggests a pattern and the scope, both can be changed, and only the yes adds the Deny rule.
 3. **Given** a rule added this way, **When** the next request comes in any session, **Then** it counts (`015` US4.7). The entry in the log stays as it was.
 
@@ -92,7 +92,7 @@ The unexpected command was allowed by the rule `npm *`, which the developer had 
 **Acceptance Scenarios**:
 
 1. **Given** trust given to or taken from a folder, a change to the permissions in Settings, or an "Always" answer, **When** it happens, **Then** an entry names it with the value before and after.
-2. **Given** a settings file changed outside Coris, by an editor, a pull or an agent, **When** Coris takes it over, **Then** an entry says which file changed what about permissions, and that it was not changed in Coris.
+2. **Given** a settings file changed outside Coris, by an editor, a pull or an agent, **When** Coris takes it over, **Then** an entry says which file changed what about permissions, and that it was not changed in Coris's settings. This holds for a file edited in Coris's own editor too.
 3. **Given** `091`, `092` or `093`, **When** the user allows changed contents of a folder, turns the sandbox off for a session, lets a command run outside it, or lets an agent read a secret file, **Then** that is an entry too.
 4. **Given** a filter "Changes to permissions", **When** picked, **Then** only these show.
 
@@ -107,11 +107,12 @@ The unexpected command was allowed by the rule `npm *`, which the developer had 
 **Acceptance Scenarios**:
 
 1. **Given** "Clear Decision Log…", **When** the user confirms, **Then** all entries of this workspace are gone, and the log starts again.
-2. **Given** a session, **When** the user deletes it, **Then** its entries are deleted with it, and the dialog says so.
+2. **Given** a session, **When** the user deletes it, **Then** its entries are deleted with it. The last line of the tab says so, as Coris asks nothing before it deletes a session.
 
 ### Edge Cases
 
 - **A request that was cancelled**, as the turn was stopped or Coris closed: "Cancelled", decided by nobody.
+- **A command that runs as Coris closes**: logged then. If Coris is killed, what ran and what waited at that moment is missing.
 - **A permission given "for this session" that the agent keeps itself**: later calls do not reach Coris and read "Not asked". The first entry says so.
 - **A plan, a question or a split answered**: a split and messages between sessions are entries; questions and plans are talk and are not.
 - **A command with several commands in it**: one entry with the whole line, and the rule or rules that decided.
@@ -119,10 +120,10 @@ The unexpected command was allowed by the rule `npm *`, which the developer had 
 - **A command that holds a secret**: masked as in the traffic log before it is written. What the masking does not know stays readable; the site's page on privacy says so.
 - **A secret file (`093`)**: its path is logged, never its contents.
 - **A subagent**: the entry is its session's and names the subagent.
-- **A side chat, a draft's session, attempts and parts of a split**: logged like any session, under their own title.
+- **A side chat**: its entries go with its main session and say "Side chat". **A draft's session**: its entries say "Draft" and belong to no session. **Attempts and parts of a split**: logged like any session, under their own title.
 - **A session renamed later**: the list shows its present title.
 - **A folder removed from the workspace**: its entries stay.
-- **Two windows**: one log, the same list in both.
+- **Two windows**: a workspace is open in one window only, and each window shows the log of its own.
 - **The disk is full or the database locked**: the decision holds, the agent goes on, and one message says since when the log has a gap. The list shows the gap as well.
 - **Thousands of entries in an hour**: scrolling stays smooth, and writing never holds up an agent.
 - **Text made to deceive**: commands are shown as plain text, with invisible characters made visible.
@@ -136,7 +137,7 @@ The unexpected command was allowed by the rule `npm *`, which the developer had 
 - **FR-001**: Every permission request that Coris or the user answered or that was cancelled MUST be one entry, with what decided it as the decision itself knew it, not worked out afterwards.
 - **FR-002**: Every command, edit and fetch that an agent reports and for which no request came MUST be one entry "Not asked". It MUST NOT be shown as allowed by the user or by Coris.
 - **FR-003**: An entry MUST hold only what User Story 1, scenario 1 names, the rule, action or mode with its scope, and where it is in the chat. It MUST NOT hold prompts, answers, output, contents of files, account or usage.
-- **FR-004**: Text MUST be masked as in the traffic log before it is written (constitution IV), and cut at a length the plan sets.
+- **FR-004**: Text MUST be masked as in the traffic log before it is written (constitution IV), and cut at 4096 bytes.
 - **FR-005**: The log MUST stay in Coris's database on this computer. Nothing of it MUST be sent, given to an agent, or offered by Coris's own tools for agents (`089`).
 - **FR-006**: Writing MUST NOT delay or change a decision, whatever happens to the log.
 - **FR-007**: Entries older than 90 days MUST be removed, and those of a session with the session.
