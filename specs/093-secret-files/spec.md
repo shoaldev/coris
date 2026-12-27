@@ -8,9 +8,9 @@
 
 **Input**: User description: "Protect files that hold secrets, such as .env and private keys: always ask before an agent reads them"
 
-**Design reference**: none yet. The screens listed below must be drawn in `shoaldev/shoal-design`, folder `coris/`, before the plan.
+**Design reference**: `shoaldev/shoal-design`, folder `coris/`, commit `637eb74` on branch `feat/coris-secret-files`, drawn after the plan and together with the code.
 
-**Screens**: to be drawn: the action and the list of files in `screens/SettingsPermissions.dc.html`, the request to read a secret file, the mark of a hidden content in the chat, the question before attaching one
+**Screens**: `screens/SecretFiles.dc.html`; the action and the list of files in `screens/SettingsPermissions.dc.html`
 
 **Depends on**: `092-command-sandbox` (without it commands cannot be kept from a file), `015-settings-permissions` (actions, layers), `027-agent-sessions` (requests, saved chats, attached files).
 
@@ -51,7 +51,7 @@ Choices made while writing this spec; each can still be changed before the plan.
 
 ### User Story 1 - The agent asks for the file (Priority: P1)
 
-The developer asks why the app does not reach its database. The agent wants to look into `.env`. Coris asks "Let Claude Code read .env?" and says that its contents go to the agent's provider. The developer refuses and answers the question themselves.
+The developer asks why the app does not reach its database. The agent wants to look into `.env`. Coris asks "Read the secret file .env?" and says that its contents go to the agent and its provider. The developer refuses and answers the question themselves.
 
 **Why this priority**: It is the feature, and it closes a gap that exists today: the file is read without a word.
 
@@ -61,7 +61,7 @@ The developer asks why the app does not reach its database. The agent wants to l
 
 1. **Given** "Read secret files" is Ask, in any mode and with any Allow rule, **When** an agent wants to read a secret file with its own tool, **Then** a request shows the file's path and says that its contents go to the agent, with "Allow once", "Allow for this session" and "Deny".
 2. **Given** "Read secret files" is Deny, **When** the agent tries, **Then** it is refused without asking, and the chat says so.
-3. **Given** a search by the agent's own tool over the folder, **When** a secret file would match, **Then** its lines are not in the result, unless the user allowed that file.
+3. **Given** a search by the agent over the folder, **When** a secret file would match, **Then** its lines are not in the result. Claude Code searches with a command now, so User Story 2 holds it.
 4. **Given** the user allowed one file, **When** the agent wants another one, **Then** it asks again.
 5. **Given** the user allowed a file, **When** the chat shows it, **Then** the entry reads "Read .env · contents not kept". The contents are not in Coris's saved chat, its copy or export, its search, its log or a notification; a diff of such a file shows its values while the session is open and is not kept either.
 
@@ -80,8 +80,8 @@ The agent, refused, tries `cat .env`. The system refuses that as well. Later the
 1. **Given** the sandbox (`092`) is on, **When** any command opens a secret file in the session's folders, also through a script, **Then** it cannot read it.
 2. **Given** a command that failed for this reason, as far as the agent says so, **When** it shows, **Then** its line says "Could not read .env" with "Let Commands Read It".
 3. **Given** that button, **When** the user presses it, **Then** Coris says that the commands of this session, and through them the agent, can then read the file. After the yes it holds from the next message until the session ends, and the session shows it, with a way to take it back.
-4. **Given** the sandbox is off or not available, **When** the session or Settings say what is protected, **Then** they read "Commands can read these files. Turn on Sandbox to keep them out".
-5. **Given** an agent that reads files only by commands, as Codex does, **When** it wants a secret file, **Then** it is refused in the sandbox, and the button of scenario 2 is the way to allow it.
+4. **Given** the sandbox is off or not available, **When** Settings say what is protected, **Then** they read "Commands can read them: turn on Sandbox to keep them out."
+5. **Given** an agent that reads files only by commands, as Codex does, **When** it wants a secret file, **Then** it is refused in the sandbox. The way to allow it is the agent's own request to run that command outside the sandbox (`092` User Story 3); the button of scenario 2 does not show, as it would open the file to every session of Codex.
 
 ---
 
@@ -94,8 +94,8 @@ The agent, refused, tries `cat .env`. The system refuses that as well. Later the
 **Acceptance Scenarios**:
 
 1. **Given** Settings › Permissions, **When** it shows, **Then** SECRET FILES lists the names that count, those Coris brings and the user's own, and what the open folders have of them, by path only.
-2. **Given** the list Coris brings, **When** nothing was changed, **Then** it holds `.env` and `.env.*` but not their examples (`.env.example`, `.env.sample`, `.env.template`), private keys (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa`, `id_ed25519` and their kind), `.netrc`, `.pgpass`, `.git-credentials` and password stores (`*.kdbx`).
-3. **Given** a name or pattern, **When** the user adds it, **Then** it counts from the next message of every session; a pattern that starts with `!` takes files out again.
+2. **Given** the list Coris brings, **When** nothing was changed, **Then** it holds `.env` and `.env.*` but not their examples (`.env.example`, `.env.sample`, `.env.template`), private keys but not `cacert.pem`, a public list (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa`, `id_ed25519` and their kind), `.netrc`, `.pgpass`, `.git-credentials` and password stores (`*.kdbx`).
+3. **Given** a name or pattern, **When** the user adds it, **Then** it counts from the next message of every session; a pattern that starts with `!` takes files out again, wherever it stands in the list.
 4. **Given** a workspace's or folder's settings, **When** they name files, **Then** they can add to the list and never take away, also in a trusted folder.
 
 ---
@@ -116,8 +116,12 @@ The developer types `@` and picks `.env.local` instead of `env.ts`.
 ### Edge Cases
 
 - **A link to a secret file, or a secret file that is a link**: both the name and what it leads to count.
-- **A command renames, copies or packs the file**: it must not open it to commands under another name. Copying and packing need reading and fail; for renaming the plan tests each sandbox, and where one lets it through the page says so.
-- **A secret file made during the session**: it counts too. Where an agent's sandbox looks for the files only when a command starts, the plan measures the gap and the page names it.
+- **A command renames, copies or packs the file**: it must not open it to commands under another name. *Tried* with both agents: copying, a hard link and renaming all fail.
+- **A secret file made during the session**: it counts too. Commands of Claude Code can read one made during a turn until that turn ends; the page says so. Commands of Codex cannot make one.
+- **Folders of dependencies** (`node_modules`, `.venv`, `target`): an agent asks for a secret file there too, but commands of Claude Code can read it.
+- **Checkpoints (`064`)** hold a secret file that git does not ignore, since restoring needs it. The page on privacy says so.
+- **Very large folders**: above 200,000 entries Coris does not look for every secret file. Commands of Claude Code are then kept out by the patterns, which also close files that `!` takes out, such as `.env.example`.
+- **Files taken out with `!`, and Codex**: its sandbox knows no exceptions. Whole names, as `!.env.test`, are cut out of the patterns; one with `*` or a folder, as `!fixtures/*.key`, stays closed to the commands of Codex.
 - **Names in another case**, as `.ENV`, on a disk that does not tell them apart: they count.
 - **A `.env` that the worktree setup copied (`065`)**: it is a secret file there as well.
 - **Added folders (`085`)**: the list holds in them.
@@ -125,7 +129,7 @@ The developer types `@` and picks `.env.local` instead of `env.ts`.
 - **The user pastes a secret into the message**: not covered. It is the user's own text.
 - **The editor**: opening and editing `.env` in Coris works as today; no agent learns of it.
 - **Subagents**: as their session. A yes given in the session holds for them.
-- **The saved chat of the agent itself** (`~/.claude`, `~/.codex`) holds what the agent read. Coris cannot change that, and the request says "goes to Claude Code and its provider".
+- **The saved chat of the agent itself** (`~/.claude`, `~/.codex`) holds what the agent read. Coris cannot change that, and the request says that the contents go to the agent and its provider.
 - **Sessions saved before this feature**: Coris does not search them. The change log says that they may hold such contents and that deleting a session removes them from Coris.
 - **A restricted folder**: reading asks and commands are refused, as everywhere.
 
@@ -183,5 +187,5 @@ The developer types `@` and picks `.env.local` instead of `env.ts`.
 - *Tried* in the same run, with settings that Coris passes when it opens the session: a rule to ask made the reading tool ask, also in the agent's own auto mode, but not `cat` or `grep`. With the sandbox told to hide the file, `cat`, `grep` and a Python script could not read it, while the reading tool still asked. Both together give User Stories 1 and 2. The sandbox needed whole paths; a pattern without one had no effect.
 - *Tried* with the sandbox of Codex CLI 0.177.4 by itself: one of its permission profiles kept `cat` and `grep` from `.env`. Whether its adapter can be told to use such a profile is open, and profiles are marked as beta. If it cannot, Codex sessions read "Commands can read these files", and the rest ships for Claude Code.
 - By the documentation, Codex on Linux finds the files that match a pattern when a process starts.
-- Not tried: the agent's own search tool, renaming the file, and Linux.
+- *Tried* while planning (`research.md`): the rule holds in every mode, for links, names in other case, added folders and subagents; both sandboxes also stop renaming and links. Not tried: Linux.
 - User Stories 1 and 2 ship together, after `092`; 3 and 4 can follow.
