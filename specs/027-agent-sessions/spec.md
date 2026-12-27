@@ -357,7 +357,7 @@ The developer sees, before typing, whether the next message will still use the a
 
 - The agent sends a message, tool call or plan update for a session that has ended: it is ignored.
 - The agent writes something that is not a protocol message on its output: the line is skipped and kept in the ACP log; a session fails only when the connection itself breaks (User Story 5, scenario 5).
-- The agent asks Coris to read a file: Coris serves it only from inside the session's folder or worktree, and returns the editor's unsaved text when the file is open with changes; any other path is refused.
+- The agent asks Coris to read a file: Coris serves it only from inside the session's folder or worktree, and returns the editor's unsaved text when the file is open with changes; any other path is refused, and so is a secret file (`093`).
 - The agent asks Coris to write a file: it is written only inside the session's folder or worktree (anything else is refused), through the open editor buffer when the file is open so unsaved text is never lost silently, and recorded for review (User Story 3a). When the open buffer has unsaved changes, the agent's text is applied to the buffer as one undoable edit and the buffer is saved, as Zed does; the user's unsaved edits are saved with it, and one Undo in the editor takes the agent's edit back.
 - Very long replies and tool outputs: the chat stays responsive; it renders only what is on screen.
 - Two sessions in the same folder without worktrees: allowed, with a warning in the dialog that they share the working copy.
@@ -388,7 +388,7 @@ The developer sees, before typing, whether the next message will still use the a
 - **FR-006**: Messages, thoughts, plans and tool calls MUST appear in the chat as they arrive, in order.
 - **FR-007**: The user MUST be able to cancel a running turn and to end a session at any time. Ending a session MUST NOT end other sessions of the same agent.
 - **FR-008**: Quitting Coris, or opening another workspace, MUST stop every adapter it started, after confirmation when any session is running; the sessions of one workspace MUST NOT be listed in or saved under another.
-- **FR-008a**: Sessions and their conversations MUST be saved per workspace with the session state of `docs/ARCHITECTURE.md` (not in the workspace file), restored on the next start without starting any agent, and resumed only by the user's action; the saved conversation MUST NOT contain credentials or environment values.
+- **FR-008a**: Sessions and their conversations MUST be saved per workspace with the session state of `docs/ARCHITECTURE.md` (not in the workspace file), restored on the next start without starting any agent, and resumed only by the user's action; the saved conversation MUST NOT contain credentials or environment values, nor what is in a secret file that an agent read or changed or the user sent (`093` FR-009).
 
 **Permissions and edits**
 

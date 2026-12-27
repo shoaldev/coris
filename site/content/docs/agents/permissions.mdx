@@ -13,6 +13,7 @@ Open **Settings → Permissions**. Each kind of action is Allow, Ask or Deny. A 
 | Action | Key | Default |
 | --- | --- | --- |
 | Read files in the workspace | `read` | Allow |
+| [Read secret files](#secret-files) | `read_secrets` | Ask, never Allow |
 | Edit files in the workspace | `edit` | Ask |
 | Run terminal commands | `run_command` | Ask |
 | Use the network | `network` | Ask |
@@ -44,7 +45,7 @@ The mode, on the same page, sits on top of the actions.
 | --- | --- |
 | **Ask** | Edits, commands and pushes always ask |
 | **Accept edits** | Edits are allowed; the rest follows its own setting |
-| **Auto** | Everything not set to Deny is allowed, except messages to sessions, archiving them and splitting work |
+| **Auto** | Everything not set to Deny is allowed, except secret files, messages to sessions, archiving them and splitting work |
 
 ### The agent's own mode
 
@@ -108,15 +109,44 @@ Some of your own settings let commands out without a question: `excludedCommands
 rules in `~/.codex/rules`. The session says so when you click **Sandbox**. Builds that write to a cache in your home
 folder, such as `~/.cargo` or `~/.npm`, fail or ask to run outside.
 
+## Secret files
+
+An agent asks before it opens a file that holds secrets, such as `.env` or a private key, in every mode and whatever
+your rules allow. You can allow it once or for the session. The contents then go to the agent and its provider. Coris
+does not keep them: the chat says **contents not kept**.
+
+Coris goes by the name. Its list has `.env` and `.env.*`, but not `.env.example`, `.env.sample` or `.env.template`;
+private keys and certificates (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa` and its kind); `.netrc`, `.pgpass`,
+`.git-credentials` and `*.kdbx`. Under **Settings → Permissions → Secret files** you can add a name, or a path such as
+`config/keys.json`. A pattern that starts with `!` takes files out, for example `!.env.test`. The page shows which files
+of your open folders count.
+
+Commands cannot read these files while [the sandbox](#the-sandbox) is on. If one fails because of that, its line says
+**Could not read .env**. In a session of Claude Code, **Let Commands Read It…** opens the file to the commands of that
+session, for example to start a dev server. What they print is saved with the chat. Click **Sandbox** to close it again.
+Codex asks to run the command outside instead.
+
+You are asked as well when you send a secret file yourself, attached or with `@`.
+
+<Callout type="warn" title="What this does not cover">
+  Without the sandbox, commands can read every file. In the sandbox, Claude Code's commands can still read a secret file
+  made in the same turn, and those in `node_modules`, `target` and virtual environments. Hooks, MCP servers, the git
+  history and secrets in files with everyday names are not covered. For Codex, a file taken out with a pattern such as
+  `!fixtures/*.key` stays closed to commands.
+</Callout>
+
+**Read files in the workspace** counts only when an agent asks. Claude Code reads other files without asking.
+
 ## The order
 
 1. Deny rules, and actions set to Deny
 2. Limits of a restricted folder
-3. A command that is to run outside the sandbox: Coris asks you
-4. Allow rules
-5. **Commands in the sandbox**, for a command that runs in it
-6. The mode and the action's setting
-7. Otherwise, Coris asks you
+3. A secret file: Coris asks you, unless you allowed it for this session
+4. A command that is to run outside the sandbox: Coris asks you
+5. Allow rules
+6. **Commands in the sandbox**, for a command that runs in it
+7. The mode and the action's setting
+8. Otherwise, Coris asks you
 
 So Deny wins over Allow, even in Auto.
 
@@ -171,6 +201,7 @@ Some things the list cannot know:
     "git_push": "deny",
     "sandbox": true,
     "sandboxed_commands": "as_run_command",
+    "secret_files": ["config/keys.json", "!.env.test"],
     "rules": [
       { "kind": "allow", "pattern": "cargo test *" },
       { "kind": "deny", "pattern": "rm -rf *" }
@@ -181,4 +212,4 @@ Some things the list cannot know:
 
 A workspace file, and a folder you have not trusted, can only make these stricter. Looser values from
 them are ignored. The sandbox goes one way for every folder: a workspace or folder file can turn it on, but not off,
-even in a trusted folder.
+even in a trusted folder. In the same way it can add secret files, but not take any out.

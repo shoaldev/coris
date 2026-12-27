@@ -122,7 +122,7 @@ The saved mode, actions, rules and trust decide what each agent session may do, 
 
 **The page**
 
-- **FR-001**: Permissions MUST open from the Settings navigation and show the mode, SANDBOX (`092`), ACTIONS, TRUSTED FOLDERS, COMMAND RULES and SAVED AS as in `SettingsPermissions.dc.html`.
+- **FR-001**: Permissions MUST open from the Settings navigation and show the mode, SANDBOX (`092`), ACTIONS, SECRET FILES (`093`), TRUSTED FOLDERS, COMMAND RULES and SAVED AS as in `SettingsPermissions.dc.html`.
 - **FR-002**: The mode and each action MUST allow one value at a time, with the hint and colors of User Story 1.
 - **FR-003**: Rules MUST be addable as Allow or Deny and removable; each change MUST be written to the selected scope's settings file at once, and the preview MUST follow every change of mode and action.
 - **FR-004**: The trust switches MUST toggle, update their label and description, and save the folder's trust in the user's own data.
@@ -130,7 +130,7 @@ The saved mode, actions, rules and trust decide what each agent session may do, 
 
 **Decisions on tool calls**
 
-- **FR-006**: Every tool call MUST be decided by, in order: Deny rules and actions set to Deny, restricted folder limits, a request to run outside the sandbox, which asks (`092` FR-008), Allow rules (for commands), "Commands in the sandbox" (`092` FR-009), then the mode and the action's setting; a tool call no setting allows MUST ask the user. Coris MUST NOT allow a call the user has not allowed (constitution III). An agent's request to approve its plan is never allowed by a rule, an action or a mode; the user answers it (`069-plan-review` FR-002).
+- **FR-006**: Every tool call MUST be decided by, in order: Deny rules and actions set to Deny, restricted folder limits, a request to read a secret file, which asks (`093` FR-002), a request to run outside the sandbox, which asks (`092` FR-008), Allow rules (for commands), "Commands in the sandbox" (`092` FR-009), then the mode and the action's setting; a tool call no setting allows MUST ask the user. Coris MUST NOT allow a call the user has not allowed (constitution III). "Read files in the workspace" holds for what an agent asks; Claude Code asks only for secret files (`093` R8). An agent's request to approve its plan is never allowed by a rule, an action or a mode; the user answers it (`069-plan-review` FR-002).
 - **FR-007**: Deny MUST always win over Allow, and a restricted folder MUST limit every mode, including Auto.
 - **FR-008**: The mode, actions and rules MUST be saved under the `permissions` key of the selected scope's settings layer, exactly as the preview shows.
 - **FR-009**: A folder MUST NOT be able to mark itself trusted: trust MUST NOT be read from a file inside the folder (constitution III).
@@ -138,7 +138,7 @@ The saved mode, actions, rules and trust decide what each agent session may do, 
 - **FR-011**: No credential MUST be shown, asked for or stored on this page (constitution IV).
 - **FR-012**: The mode MUST combine with the actions as in User Story 1, scenario 7: Ask makes edits and commands ask, Accept edits makes edits Allow unless Deny, Auto makes every action not set to Deny Allow.
 - **FR-013**: A command line MUST be allowed by rules only when every command in it matches an Allow rule; command substitution and subshells MUST never match an Allow rule; a Deny match on any command MUST deny the line.
-- **FR-014**: Workspace and folder layers MUST only tighten the mode, actions and rules, except the layer of a trusted folder; looser values from other layers MUST be ignored, and the page MUST disable them at those scopes with a tooltip. What a trusted folder's layer loosens counts only once the user has allowed it (`091`). The sandbox switch is an exception: a workspace's or folder's layer can turn it on, never off, also in a trusted folder (`092` FR-005).
+- **FR-014**: Workspace and folder layers MUST only tighten the mode, actions and rules, except the layer of a trusted folder; looser values from other layers MUST be ignored, and the page MUST disable them at those scopes with a tooltip. What a trusted folder's layer loosens counts only once the user has allowed it (`091`). The sandbox switch is an exception: a workspace's or folder's layer can turn it on, never off, also in a trusted folder (`092` FR-005). So is the list of secret files: such a layer can add to it, never take away (`093` US3).
 
 - **FR-015**: A folder the user added to a session (`085` User Story 4) MUST count as the workspace for that session's actions, not as outside of it; the settings of that folder MUST only tighten the session's.
 - **FR-016**: Five actions about other sessions (`089`: list and read, send messages, rename, archive; `090`: split work into sessions) MUST stand in a section of their own, each at Ask by default. Sending messages, archiving and splitting work MUST NOT be allowed by any layer or mode; their row has no Allow, and `allow` in a file reads as Ask and is listed as a problem. Listing, reading and renaming follow Allow and mode Auto as the other actions do.
@@ -148,7 +148,7 @@ The saved mode, actions, rules and trust decide what each agent session may do, 
 ### Key Entities
 
 - **Permission mode**: Ask, Accept edits or Auto; the default for new sessions, per scope.
-- **Action setting**: one of six actions (read, edit, run command, network, outside workspace, git push) or of the five about other sessions (`089`, `090`), each Allow, Ask or Deny, per scope.
+- **Action setting**: one of seven actions (read, read secret files (`093`, never Allow), edit, run command, network, outside workspace, git push) or of the five about other sessions (`089`, `090`), each Allow, Ask or Deny, per scope.
 - **Command rule**: kind (Allow or Deny), pattern, scope (User or a folder).
 - **Folder trust**: Trusted or Restricted, per folder, held outside the folder.
 

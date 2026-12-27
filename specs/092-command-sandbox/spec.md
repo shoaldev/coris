@@ -32,7 +32,7 @@ In the sandbox a command can write to the session's folders and a temporary fold
 | The user's terminals, tasks, git and tests in Coris | Unchanged: the user starts them |
 | A list of addresses that are always allowed | A later spec, if asked for |
 | Containers, virtual machines, the cloud | Not planned |
-| Hiding the project's own secret files from commands | `093-secret-files` |
+| Hiding the project's own secret files from commands | `093-secret-files`, built on this sandbox |
 
 ## Clarifications
 

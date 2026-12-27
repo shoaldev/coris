@@ -24,6 +24,16 @@ Coris does not store API keys or tokens for agents or git. Agents use their own 
 credential helper and SSH agent. For MCP servers, settings files hold a reference such as `${env:NAME}`,
 not the value.
 
+## Secret files
+
+An agent asks before it opens a file such as `.env`, and Coris keeps nothing of what is in it: not in the chat, the
+search over chats, an export or the log. See [Secret files](/docs/agents/permissions#secret-files). Copies can still be in:
+
+- [checkpoints](/docs/agents/checkpoints), for a file that git does not ignore. They need it to restore your files.
+- the local file history, for a file you save in the editor.
+- the agent's own chats, in `~/.claude` or `~/.codex`.
+- chats from before Coris had this. Delete the session to remove them.
+
 ## Your account
 
 An agent may report the account it is logged in with: the plan, the name, the email and the organization.
