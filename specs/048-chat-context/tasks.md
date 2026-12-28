@@ -15,6 +15,8 @@
 - [X] T006 [US2] `context_panel.rs` rewritten as the popover; `ContextState` without tab and filter; the ring uses the report's total when no usage report came
 - [X] T007 [US2] Remove the header gauge, its popover, `ComposerMenu::Usage` and the unused theme values (`chat.rs`, `theme.rs`)
 
+- [X] T013 [US2] Opening the popover sends nothing, only Refresh runs `/context` and says its cost; window tests (`agent_sessions.rs`, `context_panel.rs`)
+
 ## User Story 3 — ring (P2)
 
 - [X] T008 [US3] Tests for `ring_style` (grey < 60, yellow 60–79, red ≥ 80) and the labels; the canvas ring in a 28 button (`composer.rs`)

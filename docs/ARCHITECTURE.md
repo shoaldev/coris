@@ -911,7 +911,9 @@ Built by [`specs/027-agent-sessions`](../specs/027-agent-sessions/spec.md).
   during a turn or when the agent does not offer the command. The adapter
   says its answer twice; the capture keeps one copy. `transcript::context_report`
   reads it for the Context popover of the composer's ring (`048`), which
-  runs it each time it opens.
+  runs it only when the user presses Refresh: Claude Code keeps the command
+  and its answer in the session's history, so each run adds about 2K tokens
+  to what later messages send.
 - **Review after the write.** Agents write at once (through the editor's
   buffer when the file is open, else the disk). Every change is recorded in
   the session's review store, from `fs/write_text_file` or from snapshots of

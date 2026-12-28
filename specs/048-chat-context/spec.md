@@ -19,6 +19,10 @@
 - Q: "Auto-compact at"? → A: shown, not changed: "Auto · about N" from the `/context` buffer row. Claude Code's `/autocompact <tokens>` may change its global configuration (not verified) and has no Off, so no menu until that is known.
 - Q: Dictate, the Attach menu ("Add to the message"), the agent picker's menu? → A: not built (Deviations).
 
+### Session 2026-12-28
+
+- Q: Pressing the ring sends `/context` instead of only showing the table? → A: opening the popover sends nothing; only Refresh runs `/context`. The run itself uses no model, but Claude Code keeps the command and its answer in the session's history, so each one adds about 2K tokens to what later messages send (measured: Messages 23.6k → 25.7k between two runs with no turn between them). The adapter (0.119.2) does not offer the SDK's `getContextUsage` over ACP. Replaces "runs the hidden `/context` when it opens" above.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - A message as wide as its text (Priority: P1)
@@ -29,10 +33,12 @@
 
 ### User Story 2 - The context, at any time (Priority: P1)
 
-- **Given** a Claude Code session with no turn yet, **When** the user presses the ring in the composer, **Then** the Context popover opens, runs `/context` in the background (no message in the chat, no tokens) and shows "7% used", "29.3K / 400K" and the categories; the ring then shows 7%.
-- The popover (380 wide, above the composer at its right, padding 14 14 10, radius 10, `#21252b`, border `#3e4452`, shadow): header "Context" and ×; "N% used" (15, semibold) with "used / size" on the right; a bar 6 high, one segment per category in its colour, free space as the track; the row "Auto-compact at" with "Auto · about N" when the report has a buffer; one row per category, largest first (swatch 11, name, tokens 64 wide, % 52 wide), free space last with an outlined swatch; under a separator, the deferred rows ("MCP tools (deferred)", "System tools (deferred)") with "—"; groups that open with a chevron and show their count: MCP tools ("server · tool" and tokens), Skills (name and tokens), Memory files (path and tokens), each list at most 156 high and scrolled; footer "Not compacted yet" or "Compacted earlier", "· as of HH:MM", and a refresh button.
+- **Given** a Claude Code session with no turn yet, **When** the user presses the ring in the composer, **Then** the Context popover opens, sends nothing, and says "Press Refresh for the details. Adds about 2K tokens to the session."
+- **When** the user presses Refresh, **Then** `/context` runs in the background (no message in the chat) and the popover shows "7% used", "29.3K / 400K" and the categories; the ring then shows 7%.
+- **Given** an earlier report, **When** the popover opens again, **Then** it shows that report and its time, and sends nothing.
+- The popover (380 wide, above the composer at its right, padding 14 14 10, radius 10, `#21252b`, border `#3e4452`, shadow): header "Context" and ×; "N% used" (15, semibold) with "used / size" on the right; a bar 6 high, one segment per category in its colour, free space as the track; the row "Auto-compact at" with "Auto · about N" when the report has a buffer; one row per category, largest first (swatch 11, name, tokens 64 wide, % 52 wide), free space last with an outlined swatch; under a separator, the deferred rows ("MCP tools (deferred)", "System tools (deferred)") with "—"; groups that open with a chevron and show their count: MCP tools ("server · tool" and tokens), Skills (name and tokens), Memory files (path and tokens), each list at most 156 high and scrolled; footer "Not compacted yet" or "Compacted earlier", "· as of HH:MM", and a refresh button with the tooltip "Refresh · Adds about 2K tokens to the session".
 - Colours: Messages `#61afef`, System tools `#98c379`, MCP tools `#e5c07b`, System prompt, MCP server instructions, Memory files, Skills and others `#7f848e`, Autocompact buffer `#4b5263`, Free space an outline of `#4b5263`.
-- **Given** a turn is running, **Then** `/context` is not sent: the popover keeps the last report and says "Updates when the turn ends".
+- **Given** a turn is running, **When** the user presses Refresh, **Then** `/context` is not sent: the popover keeps the last report and says "Refresh when the turn ends".
 - **Given** an agent without `/context` (Codex), **Then** the popover shows the total and bar when the agent reported them and "Not reported by Codex".
 - **Given** an answer that is not a report, **Then** its text is shown as it is.
 - Esc, ×, a click outside, or the ring again close it. The command "Session: Show Context" opens it.
@@ -58,8 +64,8 @@
 
 - **FR-001**: The user bubble fits its content up to 85% of the transcript column (US1). Window test.
 - **FR-002**: `coris_agent::context_report` MUST also return each MCP tool's tokens, each skill's name and tokens, and the deferred and instruction rows as their own categories. Tests on the real fixture.
-- **FR-003**: Opening the popover MUST run the hidden `/context` under the rules of `040` R6 (idle, connected, listed); the ring and the popover use the usage report's total when there is one, else the last report's.
-- **FR-004**: The popover, ring and composers follow US2–US4. Window tests: open from the ring with the fake agent's `/context`, close, group open, not reported, busy.
+- **FR-003**: Opening the popover MUST send nothing to the agent. Only its Refresh button runs the hidden `/context`, under the rules of `040` R6 (idle, connected, listed), and it MUST say what that costs; the ring and the popover use the usage report's total when there is one, else the last report's.
+- **FR-004**: The popover, ring and composers follow US2–US4. Window tests: opening from the ring sends nothing, refresh with the fake agent's `/context`, close, group open, not reported, busy.
 - **FR-005**: The code the Removed section names MUST go, with its tests and theme values.
 - **FR-006**: Nothing is sent to set auto-compact.
 
@@ -74,5 +80,5 @@
 
 ## Success Criteria *(mandatory)*
 
-- **SC-001**: A Claude Code session that has not run a turn shows its context after one press on the ring.
+- **SC-001**: A Claude Code session that has not run a turn shows its context after a press on the ring and one on Refresh.
 - **SC-002**: No `/context` answer or request appears in the transcript, and none is sent during a turn.

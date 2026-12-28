@@ -1,9 +1,11 @@
 //! The Context popover (`048` US2, `ContextUsage.dc.html` @ `adafc19`):
 //! opened from the composer's ring, it shows what fills the window as the
-//! agent's hidden `/context` said, and the total of its usage report. It
-//! never adds to the transcript.
+//! agent's hidden `/context` last said, and the total of its usage report.
+//! Opening it sends nothing; Refresh runs `/context`, whose answer never joins
+//! the transcript here but stays in the agent's own history.
 
 use coris_agent::{Category, ContextReport, SessionId};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement as _,
@@ -78,6 +80,9 @@ fn clock(ms: u64) -> String {
         .unwrap_or_default()
 }
 
+/// What `/context` costs: its answer goes to the model with later messages.
+const REFRESH_COST: &str = "Adds about 2K tokens to the session";
+
 /// What the popover needs of a session, copied out so the render holds no
 /// borrow.
 pub struct PopoverData {
@@ -87,6 +92,8 @@ pub struct PopoverData {
     pub total: Option<(u64, u64)>,
     pub loading: bool,
     pub busy: bool,
+    /// The agent offers `/context`, or has not said what it offers yet.
+    pub offered: bool,
     pub result: Option<ContextResult>,
     pub at: Option<u64>,
     pub open: Vec<ContextGroup>,
@@ -171,11 +178,13 @@ pub fn render(data: PopoverData, cx: &mut Context<Shell>) -> AnyElement {
     let state = match &data.result {
         _ if data.loading => Some(note("context-loading", "Reading the context\u{2026}")),
         _ if data.busy && report.is_none() => {
-            Some(note("context-busy", "Updates when the turn ends"))
+            Some(note("context-busy", "Refresh when the turn ends"))
         }
-        Some(ContextResult::NotReported) => Some(note(
-            "context-not-reported",
-            format!("Not reported by {}", data.agent),
+        Some(ContextResult::NotReported) => Some(not_reported(&data.agent)),
+        None if !data.offered => Some(not_reported(&data.agent)),
+        None => Some(note(
+            "context-unread",
+            format!("Press Refresh for the details. {REFRESH_COST}."),
         )),
         Some(ContextResult::Text(text)) => Some(
             div()
@@ -203,7 +212,7 @@ pub fn render(data: PopoverData, cx: &mut Context<Shell>) -> AnyElement {
         .text_color(color(theme::MUTED))
         .child(div().flex_1().child(
             match (data.compacted, data.at, data.busy && report.is_some()) {
-                (_, _, true) => "Updates when the turn ends".to_owned(),
+                (_, _, true) => "Refresh when the turn ends".to_owned(),
                 (compacted, at, _) => {
                     let first = if compacted {
                         "Compacted earlier"
@@ -223,6 +232,11 @@ pub fn render(data: PopoverData, cx: &mut Context<Shell>) -> AnyElement {
                 .id("context-refresh")
                 .cursor_pointer()
                 .aria_label("Refresh")
+                .when(data.offered, |b| {
+                    b.tooltip(|window, cx| {
+                        Tooltip::new(format!("Refresh \u{b7} {REFRESH_COST}")).build(window, cx)
+                    })
+                })
                 .child(codicon(
                     Codicon::Refresh,
                     theme::SPACE_14 - 1.,
@@ -265,6 +279,10 @@ pub fn render(data: PopoverData, cx: &mut Context<Shell>) -> AnyElement {
         .child(footer)
         .test_support()
         .into_any_element()
+}
+
+fn not_reported(agent: &str) -> AnyElement {
+    note("context-not-reported", format!("Not reported by {agent}"))
 }
 
 fn note(id: &'static str, text: impl Into<gpui_kit::SharedString>) -> AnyElement {

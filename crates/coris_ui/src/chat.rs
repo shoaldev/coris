@@ -1240,6 +1240,8 @@ fn chat_view(
                 total: info.usage.context.filter(|(_, size)| *size > 0).or(report),
                 loading: state.is_some_and(|c| c.loading),
                 busy: state.is_some_and(|c| c.busy),
+                offered: info.commands.is_empty()
+                    || info.commands.iter().any(|c| c.name == "context"),
                 result: state.and_then(|c| c.result.clone()),
                 at: state.and_then(|c| c.at),
                 open: state.map(|c| c.open.clone()).unwrap_or_default(),

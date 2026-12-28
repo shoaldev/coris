@@ -322,3 +322,6 @@ Run on 0.117.1 with a one-shot ACP client (initialize, `session/new`, one `sessi
 - Saved, with the home folder renamed, as `crates/coris_agent/tests/fixtures/context.md`.
 - The adapter sends the whole answer **twice** (the message and then the result), so the capture
   reads the text said twice as one answer (`driver.rs` `once`). The fixture holds one copy.
+- Corrected 2026-12-28: no tokens are used by the run itself, but Claude Code keeps the command
+  and its answer in the session's history, about 2K tokens sent with later messages. Coris runs
+  it only when the user presses Refresh (`048` FR-003).

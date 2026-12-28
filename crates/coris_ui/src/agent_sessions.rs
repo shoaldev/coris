@@ -3319,13 +3319,17 @@ impl AgentSessions {
         cx.notify();
     }
 
-    /// Opens the Context popover, the composer's one popup, and reads the
-    /// context (`048` US2).
+    /// Opens the Context popover, the composer's one popup (`048` US2). It
+    /// sends nothing: what `/context` answers stays in the agent's history,
+    /// so only Refresh asks.
     pub fn open_context(&mut self, id: &SessionId, cx: &mut Context<Self>) {
         if let Some(s) = self.session_mut(id) {
             s.menu = Some(crate::composer::ComposerMenu::Context);
+            if let Some(c) = s.context.as_mut() {
+                c.busy = false;
+            }
         }
-        self.refresh_context(id, cx);
+        cx.notify();
     }
 
     /// Opens or closes one of the popover's groups.
@@ -3346,8 +3350,8 @@ impl AgentSessions {
         cx.notify();
     }
 
-    /// Runs the hidden `/context`. During a turn nothing is sent: the panel
-    /// keeps its last report and says so.
+    /// Runs the hidden `/context`, when the user presses Refresh. During a
+    /// turn nothing is sent: the panel keeps its last report and says so.
     pub fn refresh_context(&mut self, id: &SessionId, cx: &mut Context<Self>) {
         let live = self
             .session(id)
@@ -13589,12 +13593,16 @@ pub(crate) mod window_tests {
             "no total yet"
         );
         click(cx, o.window, "context-ring");
+        assert!(present(cx, o.window, "context-unread"));
+        assert_eq!(context_asked(&log), 0, "opening sends nothing");
+        click(cx, o.window, "context-refresh");
         wait_until(cx, "the report", |cx| {
             present(cx, o.window, "context-total")
         });
         assert_eq!(label_text(cx, &o, "context-total"), "6% used");
         assert_eq!(label_text(cx, &o, "context-of"), "26.4K / 400K");
         assert_eq!(context_asked(&log), 1);
+        assert!(!present(cx, o.window, "context-unread"));
         assert_eq!(
             entries(cx, &o, &id).len(),
             before,
@@ -13616,6 +13624,11 @@ pub(crate) mod window_tests {
         assert!(!present(cx, o.window, "context-popover"));
         click(cx, o.window, "context-ring");
         assert!(present(cx, o.window, "context-popover"));
+        assert!(
+            present(cx, o.window, "context-group-mcp"),
+            "the last report is kept"
+        );
+        assert_eq!(context_asked(&log), 2, "nor does opening it again");
         click(cx, o.window, "context-ring");
         assert!(!present(cx, o.window, "context-popover"));
     }
@@ -13767,6 +13780,7 @@ pub(crate) mod window_tests {
             state(cx, &o, &id) == SessionState::Running
         });
         click(cx, o.window, "context-ring");
+        click(cx, o.window, "context-refresh");
         assert!(present(cx, o.window, "context-busy"));
         assert_eq!(context_asked(&log), 0);
     }
@@ -13777,9 +13791,26 @@ pub(crate) mod window_tests {
         let id = start(cx, &o, "");
         wait_idle(cx, &o, &id);
         click(cx, o.window, "context-ring");
+        click(cx, o.window, "context-refresh");
         wait_until(cx, "the answer", |cx| {
             present(cx, o.window, "context-not-reported")
         });
+    }
+
+    /// Commands without `/context`: said at once, with nothing to press.
+    #[gpui_kit::test]
+    fn an_agent_whose_commands_lack_context_says_so_on_opening(cx: &mut TestAppContext) {
+        let commands = vec![("compact".into(), String::new(), None)];
+        let script = Script::new().on_prompt(
+            "go",
+            vec![Step::Commands(commands), Step::say("a1", &["ok"])],
+        );
+        let o = open_with(cx, script, "", |_| {});
+        let id = start(cx, &o, "go");
+        wait_idle(cx, &o, &id);
+        click(cx, o.window, "context-ring");
+        assert!(present(cx, o.window, "context-not-reported"));
+        assert!(!present(cx, o.window, "context-unread"));
     }
 
     #[gpui_kit::test]
