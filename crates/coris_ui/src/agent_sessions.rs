@@ -10976,15 +10976,15 @@ pub(crate) mod window_tests {
                 && calls.contains(&"session/set_config_option:model=big".to_owned())
         });
         wait_idle(cx, &o, &id);
-        let (mode, model) = cx.update(|cx| {
-            let s = agents_entity.read(cx).session(&id).unwrap();
-            (
-                s.info.modes.current.clone(),
-                s.info.config.first().map(|c| c.current.clone()),
-            )
+        // The agent logs a call before it answers, and the reopened session
+        // reports its old model until then.
+        wait_until(cx, "the mode and the model in the session", |cx| {
+            cx.update(|cx| {
+                let info = &agents_entity.read(cx).session(&id).unwrap().info;
+                info.modes.current.as_deref() == Some("plan")
+                    && info.config.first().is_some_and(|c| c.current == "big")
+            })
         });
-        assert_eq!(mode.as_deref(), Some("plan"));
-        assert_eq!(model.as_deref(), Some("big"));
         // Reopening sent no prompt (FR-018).
         assert!(!log.calls().iter().any(|c| c.starts_with("session/prompt")));
     }
