@@ -41,7 +41,7 @@ pub(crate) mod log;
 #[cfg(all(feature = "visual-test", target_os = "macos"))]
 mod sample;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 const NOT_IN_IT: &str = "Not in this list: reading and searching without a question, and what \
                          hooks, MCP servers and the scripts behind a command did. Kept for 90 days \
@@ -1416,7 +1416,9 @@ impl Shell {
                         "Nobody. The turn was stopped, or Coris closed.".to_owned()
                     }
                     (By::Nobody, _) => format!("Nobody. {}", not_asked_text(&agent)),
-                    (By::You(Lasts::Session), Outcome::Allowed) => {
+                    // The agent remembers an address; for the rest Coris
+                    // answers, which is an entry each time.
+                    (By::You(Lasts::Session), Outcome::Allowed) if entry.kind == Kind::Fetch => {
                         "You, for this session. Later ones like it read \u{201c}Not asked\u{201d}."
                             .to_owned()
                     }
@@ -1626,7 +1628,7 @@ fn ticked(text: &str, cx: &App) -> AnyElement {
 }
 
 /// What an entry is about: code, but for talk between sessions and for
-/// changes, where only the pattern of a rule is.
+/// changes, where only a pattern is.
 fn what_text(entry: &Entry, what: String, cx: &App) -> AnyElement {
     let mono = |text: String| {
         div()
@@ -1636,7 +1638,9 @@ fn what_text(entry: &Entry, what: String, cx: &App) -> AnyElement {
             .child(crate::folder_contents::list::marked(text))
     };
     let rule = entry.change.as_ref().and_then(|c| match &c.setting {
-        Some((Setting::Rule(_, pattern), _)) => Some(brings::plain(pattern)),
+        Some((Setting::Rule(_, pattern) | Setting::SecretFile(pattern), _)) => {
+            Some(brings::plain(pattern))
+        }
         _ => None,
     });
     match (entry.kind, rule) {

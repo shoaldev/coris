@@ -85,9 +85,11 @@ impl Recorder {
         }
         let (outcome, by) = match (&request.state, by) {
             (PermissionState::Decided { kind, .. }, Some(by)) => (outcome(*kind), by),
-            (PermissionState::Decided { kind, .. }, None) => {
+            (PermissionState::Decided { option, kind }, None) => {
                 let address = request.kind == PermissionKind::Fetch && !request.hosts.is_empty();
                 let lasts = match kind {
+                    // Coris's own answer for a secret file (`093`).
+                    _ if option == crate::FOR_SESSION => Lasts::Session,
                     PermissionOptionKind::AllowAlways | PermissionOptionKind::RejectAlways => {
                         Lasts::Always
                     }

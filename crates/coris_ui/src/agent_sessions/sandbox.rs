@@ -119,7 +119,16 @@ impl AgentSessions {
         let Some(session) = self.session_mut(id) else {
             return;
         };
+        let before = session.opened_files.clone();
         change(&mut session.opened_files);
+        let (now, dir) = (&session.opened_files, session.info.workdir.dir());
+        let decided = |file: &PathBuf, open| super::decisions::opened(file, dir, open);
+        let opened = now.iter().filter(|f| !before.contains(f));
+        let closed = before.iter().filter(|f| !now.contains(f));
+        let entries: Vec<_> = (opened.map(|f| decided(f, true)))
+            .chain(closed.map(|f| decided(f, false)))
+            .collect();
+        self.decided("", id, entries, cx);
         self.close_after_trust_change(id, cx);
         self.look_at_session(id, cx);
         cx.notify();

@@ -60,6 +60,17 @@ fn show(cx: &mut TestAppContext, o: &Opened, session: Option<&SessionId>) {
     settled(cx, o);
 }
 
+/// What is logged of permissions and secret files (`093`), the oldest first.
+pub(crate) fn logged(cx: &mut TestAppContext, o: &Opened) -> Vec<(String, String)> {
+    show(cx, o, None);
+    cx.update(|cx| {
+        let tab = o.shell.read(cx).decisions.tab.as_ref().unwrap();
+        let entries = tab.read.entries.iter().rev();
+        let of = entries.filter(|e| matches!(e.kind, Kind::Other | Kind::Permissions));
+        of.map(|e| (e.what.clone(), e.by.label())).collect()
+    })
+}
+
 /// What the rows say, without their times. The folder is trusted by each
 /// test before Coris looks: that is no entry.
 fn rows(cx: &mut TestAppContext, o: &Opened) -> Vec<String> {

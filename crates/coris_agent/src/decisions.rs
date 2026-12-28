@@ -281,6 +281,8 @@ pub enum Setting {
     Rule(RuleKind, String),
     Sandbox,
     SandboxedCommands,
+    /// A pattern of the secret files (`093`).
+    SecretFile(String),
 }
 
 /// What a change to the permissions was, for the entry's details.
@@ -438,6 +440,20 @@ pub fn layer_changes(
             level(after.actions[ix]),
         );
     }
+    let mut files = |of: &[String], than: &[String], (word, before, after): (&str, &str, &str)| {
+        for pattern in of.iter().filter(|p| !than.contains(p)) {
+            add(
+                Setting::SecretFile(pattern.clone()),
+                format!("Secret files {word}: {pattern}"),
+                before.to_owned(),
+                after.to_owned(),
+            );
+        }
+    };
+    let (none, some) = ("Not in the list", "In the list");
+    let (old, new) = (&before.secret_files, &after.secret_files);
+    files(new, old, ("added", none, some));
+    files(old, new, ("removed", some, none));
     let mut rules = |of: &[Rule], than: &[Rule], word: &str| {
         for rule in of.iter().filter(|r| !than.contains(r)) {
             let (name, done) = match rule.kind {
@@ -490,6 +506,7 @@ pub fn still_there(setting: &Setting, scope: &Scope, layer: &PermissionLayer) ->
             .any(|r| r.kind == *kind && r.pattern == *pattern),
         Setting::Sandbox => layer.sandbox.is_some(),
         Setting::SandboxedCommands => layer.sandboxed_commands.is_some(),
+        Setting::SecretFile(pattern) => layer.secret_files.contains(pattern),
     }
 }
 

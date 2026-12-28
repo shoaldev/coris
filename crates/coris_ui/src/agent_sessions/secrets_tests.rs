@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use coris_agent::decisions::{Scope, Setting};
 use coris_agent::testing::{Script, Step};
 use coris_agent::{Entry, SavedSession, SessionId, SessionState, ToolKind, ToolStatus};
 use gpui_kit::TestAppContext;
@@ -14,6 +15,7 @@ use super::window_tests::{
     agents, entries, fake_agent, focus_composer, index_of, pick, selected, send, send_draft, state,
     type_task, wait_idle, wait_until,
 };
+use crate::decisions_view::tests::logged;
 use crate::files::tests::{Opened, write};
 use crate::git_panel::tests::{click, label, present, with};
 
@@ -179,6 +181,19 @@ fn commands_read_a_secret_file_once_the_user_lets_them(cx: &mut TestAppContext) 
     assert!(!present(cx, o.window, "sandbox-opened-file-0"));
     send_to(cx, &o, &id, "the last");
     assert!(closed(&script));
+    let all = logged(cx, &o);
+    let last: Vec<_> = all.iter().rev().take(2).rev().collect();
+    let by = "You, for this session".to_owned();
+    assert_eq!(
+        last,
+        [
+            &(
+                "Read .env in commands: Denied → Allowed".to_owned(),
+                by.clone()
+            ),
+            &("Read .env in commands: Allowed → Denied".to_owned(), by),
+        ]
+    );
 }
 
 #[gpui_kit::test]
@@ -252,6 +267,8 @@ fn a_mentioned_secret_file_is_asked_for_too(cx: &mut TestAppContext) {
     wait_until(cx, "the message", |_| prompts(&script).len() == 3);
     wait_idle(cx, &o, &id);
     assert_eq!(sent_files(&script).len(), 1);
+    let sent = logged(cx, &o).pop().unwrap();
+    assert_eq!(sent, ("Send api/.env.local".into(), "You, once".into()));
     // It was sent, and is not kept.
     assert!(!saved(cx, &o, &id).contains("4711"));
 }
@@ -343,6 +360,21 @@ fn the_page_lists_what_is_secret(cx: &mut TestAppContext) {
     found(cx, "In proj: .env, api/.env.local");
     let user = std::fs::read_to_string(o.dir.path().join("user/settings.json")).unwrap();
     assert!(!user.contains("secret_files"), "{user}");
+
+    // An entry of the log leads to its pattern.
+    add(cx, "notes.txt");
+    let added = logged(cx, &o).pop().unwrap();
+    assert_eq!(
+        added,
+        ("Secret files added: notes.txt".into(), "You · User".into())
+    );
+    assert!(!present(cx, o.window, "perm-marked"));
+    let setting = Setting::SecretFile("notes.txt".into());
+    with(cx, o.window, |w, cx| {
+        o.shell
+            .update(cx, |s, cx| s.show_permission(&setting, &Scope::User, w, cx))
+    });
+    assert!(present(cx, o.window, "perm-marked"));
 
     set(cx, &o, "permissions.sandbox", true.into());
     set(cx, &o, "permissions.read_secrets", json!("deny"));

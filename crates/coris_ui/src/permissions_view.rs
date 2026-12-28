@@ -71,7 +71,7 @@ impl PermissionsPage {
     }
 
     /// The border of what is marked, over its row; brings it into view once.
-    fn mark_of(&self, setting: &Setting) -> Option<AnyElement> {
+    pub(crate) fn mark_of(&self, setting: &Setting) -> Option<AnyElement> {
         if self.marked.as_ref() != Some(setting) {
             return None;
         }
@@ -1656,6 +1656,8 @@ mod tests {
         );
         assert!(read(&user_file(&o)).contains("\"mode\": \"auto\""));
 
+        let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(-200.)));
+        with(cx, o.window, |w, cx| w.scroll("perm-page", down, cx));
         click(cx, o.window, "perm-action-git_push-deny");
         assert!(read(&user_file(&o)).contains("\"git_push\": \"deny\""));
         assert!(label(cx, o.window, "perm-saved-as").contains("\"git_push\": \"deny\""));

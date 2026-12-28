@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use coris_agent::decisions::Setting;
 use coris_agent::permissions::{Action, Level, PermissionValues};
 use coris_agent::secrets::{self, Names};
 use coris_agent::{Attachment, AttachmentSource, SessionId};
@@ -263,6 +264,8 @@ impl Shell {
                 let Some(pattern) = value.as_str().map(str::to_owned) else {
                     continue;
                 };
+                let setting = Setting::SecretFile(pattern.clone());
+                let marked = removable.then(|| self.permissions_page.mark_of(&setting));
                 let id = format!("perm-secret-{n}");
                 n += 1;
                 let from = crate::permissions_view::scope_name(&layer.scope, self);
@@ -286,7 +289,8 @@ impl Shell {
                         }))
                         .test_support()
                 });
-                card = card.child(row(id, pattern, from).children(remove).test_support());
+                let row = row(id, pattern, from).relative().children(marked.flatten());
+                card = card.child(row.children(remove).test_support());
             }
         }
         let field = div()

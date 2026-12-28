@@ -51,9 +51,10 @@ fn long_text_is_cut_and_a_token_is_masked() {
 #[test]
 fn each_value_that_changed_is_an_entry() {
     let before = layer(json!({ "mode": "ask", "edit": "ask",
+        "secret_files": ["a.json"],
         "rules": [{ "kind": "deny", "pattern": "rm *" }] }));
     let after = layer(json!({ "mode": "auto", "edit": "ask", "sandbox": true,
-        "run_command": "allow", "rules": [{ "kind": "allow", "pattern": "npm *" }] }));
+        "run_command": "allow", "read_secrets": "deny", "secret_files": ["b.json"], "rules": [{ "kind": "allow", "pattern": "npm *" }] }));
     let by = By::Outside("/w/.coris/settings.json".into());
     let found = layer_changes(&before, &after, &Scope::Workspace, &by, 7);
     let texts: Vec<&str> = found.iter().map(|e| e.what.as_str()).collect();
@@ -62,18 +63,23 @@ fn each_value_that_changed_is_an_entry() {
         [
             "Default mode: Ask → Auto",
             "Sandbox: Not set → On",
+            "Read secret files: Not set → Deny",
             "Run terminal commands: Not set → Allow",
+            "Secret files added: b.json",
+            "Secret files removed: a.json",
             "Allow rule added: npm *",
             "Deny rule removed: rm *",
         ]
     );
     assert!(found.iter().all(|e| e.by == by && e.at == 7));
     assert!(found.iter().all(|e| e.outcome == Outcome::Changed));
-    let removed = found[4].change.as_ref().unwrap();
+    let removed = found[7].change.as_ref().unwrap();
     assert_eq!(
         (removed.before.as_str(), removed.after.as_str()),
         ("Denied", "No such rule")
     );
+    let (file, scope) = found[4].setting().unwrap();
+    assert!(still_there(&file, &scope, &after) && !still_there(&file, &scope, &before));
     assert!(layer_changes(&after, &after, &Scope::User, &by, 7).is_empty());
 }
 

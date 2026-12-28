@@ -1318,6 +1318,8 @@ enum Done {
     Steered {
         session: SessionId,
         message: Box<OutgoingMessage>,
+        /// For the log of decisions, once it went in.
+        secrets: Vec<crate::decisions::Entry>,
         result: Result<acp::Steered, AcpError>,
     },
     PermissionCancelled(RequestId),
@@ -3032,6 +3034,7 @@ impl Driver {
         };
         self.watch_fix(id, &message.findings);
         self.apply(id, Update::UserSteer(message.clone()));
+        let secrets = self.sent_secrets(id, &message, &parts);
         let session = id.clone();
         self.pending.push(
             self.conn
@@ -3039,6 +3042,7 @@ impl Driver {
                 .map(move |result| Done::Steered {
                     session,
                     message: Box::new(message),
+                    secrets,
                     result,
                 })
                 .boxed(),
@@ -3051,12 +3055,14 @@ impl Driver {
         &mut self,
         id: &SessionId,
         message: OutgoingMessage,
+        secrets: Vec<crate::decisions::Entry>,
         result: Result<acp::Steered, AcpError>,
     ) {
         match result {
             Ok(acp::Steered::Injected) => {
                 self.apply(id, Update::Accepted);
                 self.emit(id, SessionEvent::Accepted);
+                self.log(id, secrets);
             }
             Ok(acp::Steered::PromptRequired) => {
                 self.emit(id, SessionEvent::SteerFellBack);
@@ -3109,6 +3115,10 @@ impl Driver {
         let Some(acp) = session.acp.clone() else {
             return;
         };
+        let secrets = match &parts {
+            Ok(parts) => self.sent_secrets(id, &message, parts),
+            Err(_) => Vec::new(),
+        };
         if show {
             self.apply(id, Update::UserPrompt(message));
         }
@@ -3141,6 +3151,7 @@ impl Driver {
             .checkpoints
             .then(|| (session.workdir.clone(), id.0.clone()));
         self.watch_fix(id, &findings);
+        self.log(id, secrets);
         self.emit(id, SessionEvent::TurnStarted(turn));
         self.set_state(id, SessionState::Running);
         let session = id.clone();
@@ -3460,9 +3471,54 @@ impl Driver {
             secrets: self.traffic.secrets(),
         };
         let found = session.recorder.changed(changed, &of);
-        if !found.is_empty() {
-            self.emit(id, SessionEvent::Decided(found));
+        self.log(id, found);
+    }
+
+    fn log(&mut self, id: &SessionId, entries: Vec<crate::decisions::Entry>) {
+        if !entries.is_empty() {
+            self.emit(id, SessionEvent::Decided(entries));
         }
+    }
+
+    /// The secret files whose contents go out with `message`, which the user
+    /// was asked about (`093`), for the log. Another one is only named, and
+    /// the agent asks before it opens it.
+    fn sent_secrets(
+        &self,
+        id: &SessionId,
+        message: &OutgoingMessage,
+        parts: &[crate::compose::PromptPart],
+    ) -> Vec<crate::decisions::Entry> {
+        let Some(session) = self.sessions.get(id) else {
+            return Vec::new();
+        };
+        let attached = message.attachments.iter().filter_map(|a| match &a.source {
+            crate::AttachmentSource::File { path, .. } => Some(path.as_path()),
+            _ => None,
+        });
+        let mentioned = message.mentions.iter().filter_map(|m| m.file());
+        let mut files: Vec<&Path> = Vec::new();
+        for file in attached.chain(mentioned) {
+            let of = crate::compose::file_uri(file);
+            let goes = parts.iter().any(|p| {
+                matches!(p, crate::compose::PromptPart::Embedded { uri, .. }
+                    if uri.strip_prefix(&of).is_some_and(|r| r.is_empty() || r.starts_with("#L")))
+            });
+            if goes && !files.contains(&file) && self.is_secret(id, file) {
+                files.push(file);
+            }
+        }
+        let entry = |file: &Path| {
+            let file = file.strip_prefix(&session.workdir).unwrap_or(file);
+            crate::decisions::Entry::new(
+                crate::now_millis(),
+                crate::decisions::Kind::Other,
+                &format!("Send {}", file.display()),
+                crate::decisions::Outcome::Allowed,
+                By::You(Lasts::Once),
+            )
+        };
+        files.into_iter().map(entry).collect()
     }
 
     /// What decides `request`, for the log.
@@ -4113,8 +4169,9 @@ impl Driver {
             Done::Steered {
                 session,
                 message,
+                secrets,
                 result,
-            } => self.steered(&session, *message, result),
+            } => self.steered(&session, *message, secrets, result),
             Done::Listed { cwd, result } => {
                 // An agent that fails to list adds nothing to the history.
                 let sessions = result.unwrap_or_default();

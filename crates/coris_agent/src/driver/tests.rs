@@ -6987,6 +6987,63 @@ mod decisions {
         assert_eq!(entry.by, By::You(Lasts::Session));
     }
 
+    /// `093`: Coris's own "for this session" is no "always", and what it
+    /// lets through later is an entry too.
+    #[test]
+    fn a_secret_file_is_logged_by_its_path() {
+        let tmp = dir();
+        let root = tmp.path().canonicalize().unwrap();
+        let env = root.join(".env");
+        std::fs::write(&env, MADE_UP).unwrap();
+        let mut steps = Step::ask_read("t1", &env, MADE_UP);
+        steps.extend(Step::ask_read("t2", &env, MADE_UP));
+        let mut script = Script::new().on_prompt("*", steps);
+        script.embedded = true;
+        let mut h = Harness::new(script);
+        h.ready();
+        let id = h.open(&root);
+        h.process.set_policy(&id, policy_with(&root, json!({})));
+        let mut message = OutgoingMessage::from("go");
+        for (name, content) in [(".env", Some(MADE_UP)), ("a.key", None), ("b", Some("b"))] {
+            message.attachments.push(crate::Attachment {
+                id: 1,
+                name: name.into(),
+                size: 1,
+                source: crate::AttachmentSource::File {
+                    path: root.join(name),
+                    text: true,
+                    content: content.map(Into::into),
+                },
+                state: crate::AttachmentState::Ok,
+            });
+        }
+        h.process.prompt(&id, message);
+        let request = h.pending_request(&id);
+        h.process
+            .decide(&id, request.id, Some(crate::FOR_SESSION.into()));
+        h.until_state(&id, SessionState::Idle);
+        let logged = h.logged(&id);
+        let texts: Vec<_> = logged.iter().map(|e| (e.what.as_str(), &e.by)).collect();
+        let (once, session) = (By::You(Lasts::Once), By::You(Lasts::Session));
+        assert_eq!(
+            texts,
+            [("Send .env", &once), (".env", &session), (".env", &session)]
+        );
+        assert!(logged.iter().all(|e| e.outcome == Outcome::Allowed));
+        assert!(!serde_json::to_string(&logged).unwrap().contains("7141"));
+
+        let id = h.open(&root);
+        let deny = json!({ "read_secrets": "deny" });
+        h.process.set_policy(&id, policy_with(&root, deny));
+        h.turn(&id, "go");
+        let refused = &h.logged(&id)[0];
+        assert_eq!(
+            (refused.outcome, refused.what.as_str()),
+            (Outcome::Denied, ".env")
+        );
+        assert_eq!(refused.by, By::Action(Action::ReadSecrets, Scope::User));
+    }
+
     #[test]
     fn a_stopped_turn_cancels_and_nobody_decided() {
         let tmp = dir();

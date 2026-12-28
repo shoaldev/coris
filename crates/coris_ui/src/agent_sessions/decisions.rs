@@ -1,11 +1,26 @@
 //! What agents were allowed to do (`094`), on its way from their processes to
 //! the window, which keeps the log: each entry gets the session it goes with.
 
+use std::path::Path;
+
 use coris_agent::decisions::{By, Entry, Lasts};
 use coris_agent::{SessionId, now_millis};
 use gpui_kit::Context;
 
 use super::{AgentSessions, AgentSessionsEvent};
+
+/// The user let the commands of one session read a secret file (`093`), or
+/// closed it again.
+pub(super) fn opened(file: &Path, dir: &Path, open: bool) -> Entry {
+    let (no, yes) = ("Denied", "Allowed");
+    let (before, after) = if open { (no, yes) } else { (yes, no) };
+    let file = file.strip_prefix(dir).unwrap_or(file);
+    let what = format!("Read {} in commands", file.display());
+    Entry {
+        by: By::You(Lasts::Session),
+        ..Entry::changed(now_millis(), &what, before, after)
+    }
+}
 
 impl AgentSessions {
     pub(super) fn decided(
