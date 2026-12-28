@@ -5,6 +5,86 @@ All notable changes to Coris are listed here. The format follows
 [Semantic Versioning](https://semver.org/). Entries are generated from commit
 messages by [git-cliff](https://git-cliff.org); see CONTRIBUTING.md.
 
+## [0.1.0-alpha.28] - 2026-12-28
+
+### Features
+
+- **ui:** Level compare panes and review diff on keep (066) ([`923924a`](https://github.com/shoaldev/coris/commit/923924adb93b2363d8d5d2673eec2205a68468e6))
+- **ui:** Choose models, log in and out, add folders (085) ([`71c3a92`](https://github.com/shoaldev/coris/commit/71c3a923a939c2e4e46d5e4e4e61dde241c677b6))
+- **ui:** Copy a code block from its corner on hover (027) ([`66b578c`](https://github.com/shoaldev/coris/commit/66b578ce70482547f2775b688aa1f0f95185710d))
+- **ui:** Keep the suggested message on escape (059) ([`35ef7aa`](https://github.com/shoaldev/coris/commit/35ef7aa83fc7cf4b8442efdda84dc2d3464e12a9))
+- **project:** Find and run the project's own formatter (086) ([`14460c3`](https://github.com/shoaldev/coris/commit/14460c395eba6a355dbb13ff2742e3ce45aee950))
+- **ui:** Format on save with the project's formatter (086) ([`52489fc`](https://github.com/shoaldev/coris/commit/52489fc98e3d7ea151db28ae967542a3bf95d926))
+- **git:** Blob id of a text (087) ([`c1e0773`](https://github.com/shoaldev/coris/commit/c1e0773543c8f66bea046cca582aaff62f43c553))
+- **ui:** Code review results as a card in the chat (087) ([`7f96c93`](https://github.com/shoaldev/coris/commit/7f96c939bd2d8db7ba40c76b90443160d55aa448))
+- **ui:** Check a running app in the browser (088) ([`ea81ece`](https://github.com/shoaldev/coris/commit/ea81ece89554fd9a3d67fff026e2ce475d9f3978))
+- **ui:** Messages between sessions (089) ([`d976379`](https://github.com/shoaldev/coris/commit/d97637906a3553da43ca5d78df06d8139faad07b))
+- **ui:** Pull request status of a session's branch (074) ([`1f6b30d`](https://github.com/shoaldev/coris/commit/1f6b30da9fd8fb64ef7ba0ac3b2be812fa24ccbc))
+- **ui:** Merge when ready and fix failing checks (074) ([`44950bd`](https://github.com/shoaldev/coris/commit/44950bd2c3cf5e0f45ee62f49d654a9c4ba58dfd))
+- **ui:** Split work between sessions (090) ([`2b44ed5`](https://github.com/shoaldev/coris/commit/2b44ed58b1fa093a0912f6f6806964df6928e7e9))
+- **ui:** Run tests after each turn of the agent (082) ([`e5ffe29`](https://github.com/shoaldev/coris/commit/e5ffe2988231b28f3a708074002ffaefe98b7158))
+- **project:** Read what a folder brings for agents (091) ([`015c6f3`](https://github.com/shoaldev/coris/commit/015c6f35eb58aa94190334c8b0c07da8eaf858ae))
+- **ui:** Show what a folder brings before it is trusted (091) ([`63f0421`](https://github.com/shoaldev/coris/commit/63f0421d20e18133f37b635416aa5b7d049cb2a2))
+- **agent:** Run commands in the agents' own sandboxes (092) ([`b6a6db3`](https://github.com/shoaldev/coris/commit/b6a6db35f46d0d00349f8ebba94b9fd89c27577a))
+- **ui:** The command sandbox in the chat and in Settings (092) ([`aa7ac8d`](https://github.com/shoaldev/coris/commit/aa7ac8dfe5bea3e32cd4efd12468d1ed38cdb3b4))
+- **agent:** Keep agents from reading secret files unasked (093) ([`e56fac4`](https://github.com/shoaldev/coris/commit/e56fac44e9e4a6b608b6aa3fb4e972b6a9fbecf0))
+- **agent:** Log what agents were allowed to do (094) ([`638eb0f`](https://github.com/shoaldev/coris/commit/638eb0f154c7c4aff27e1aa5ce6b834e9f33e611))
+- **agent:** Log what is decided about secret files (094) ([`74d1e13`](https://github.com/shoaldev/coris/commit/74d1e134889980072f32ce1e479e05f253aa8f07))
+
+### Bug fixes
+
+- **ui:** Load fonts before a diagram's time starts (079) ([`687ae9a`](https://github.com/shoaldev/coris/commit/687ae9a45d977ee81bfe9d2d1886f63390977680))
+- **agent:** Say that the agent gave up when its turn ends at once (089) ([`819f7a0`](https://github.com/shoaldev/coris/commit/819f7a0b44be11168baf57fc1ceaa7d60c0e7689))
+- **agent:** Run nothing a restricted folder brings (015) ([`1021656`](https://github.com/shoaldev/coris/commit/1021656f462b8c11e883555d54090d50c28409b5))
+- **ui:** Keep a worktree that is being reopened (094) ([`a418aba`](https://github.com/shoaldev/coris/commit/a418abac58463b76ce8e38b00a7ef7decf4b5259))
+- **ui:** Read the context only on refresh (048) ([`e148c1c`](https://github.com/shoaldev/coris/commit/e148c1c9ea311b5d67aa077705ba5352cd171cf0))
+- **agent:** Give back a message that crosses a refused choice (085) ([`68e9863`](https://github.com/shoaldev/coris/commit/68e9863b9a037201e74cea7047ed8e7a12d1adc2))
+- **agent:** Keep a waiting mode and model in the menus (085) ([`3bb06a1`](https://github.com/shoaldev/coris/commit/3bb06a12a6207901787ab9dfbd142d5c11e8d241))
+
+### Specifications
+
+- **spec:** Session options, account and folders (085) ([`d8a2f8b`](https://github.com/shoaldev/coris/commit/d8a2f8b4bec984241f90d8a6ab011e6f0cc9ffea))
+- **spec:** Plan what is left of compare (066) ([`27f3b75`](https://github.com/shoaldev/coris/commit/27f3b75016a4b7f273837a5b04b25b05a8c208de))
+- **spec:** Plan session options, account and folders (085) ([`a938058`](https://github.com/shoaldev/coris/commit/a938058b757b8ce01984dce21bb06c6760b9ef81))
+- **spec:** Tick the tasks accepted by the user ([`0caab91`](https://github.com/shoaldev/coris/commit/0caab915717a3e246447f1507cef643971a666ad))
+- **spec:** Format on save with the project's own formatter (086) ([`9e666c0`](https://github.com/shoaldev/coris/commit/9e666c0b915a4609031fdc6bf35616a9ca6d7cea))
+- **spec:** Take the project formatter from the design (086) ([`cd0de1b`](https://github.com/shoaldev/coris/commit/cd0de1bb068245393f81b14c05bc6e9bea216eaa))
+- **spec:** Plan and tasks for the project formatter (086) ([`172974c`](https://github.com/shoaldev/coris/commit/172974c5f75cc595f4b67138f6dff77b57142e51))
+- **spec:** Merge a pull request when it is ready (074) ([`36a2055`](https://github.com/shoaldev/coris/commit/36a20552254a50b45fc289aa52a1d41d098c5a07))
+- **spec:** Code review results as a card, with plan and tasks (087) ([`cea36d7`](https://github.com/shoaldev/coris/commit/cea36d752ee9a6384e4e12f0f6865c4c54121737))
+- **spec:** Check a running app in the browser (088) ([`43ea663`](https://github.com/shoaldev/coris/commit/43ea6639229e56c7a47febf0d1ab625132a8d178))
+- **spec:** Messages between sessions (089) ([`f12f089`](https://github.com/shoaldev/coris/commit/f12f0894ebfa545efc71270e14cd60e1317a3d04))
+- **spec:** Plan and tasks for the browser check (088) ([`61af64d`](https://github.com/shoaldev/coris/commit/61af64d3c019894469d10607129dbdfd31b6b241))
+- **spec:** Plan and tasks for messages between sessions (089) ([`199c959`](https://github.com/shoaldev/coris/commit/199c95962024af74fc9c35a02193667c6da69a96))
+- **spec:** Split work between sessions (090) ([`1eef104`](https://github.com/shoaldev/coris/commit/1eef104bcafbdc8d74bfb3bba8b82cb1e2fd6a29))
+- **spec:** Design and codex time limit for split work (090) ([`3848fb5`](https://github.com/shoaldev/coris/commit/3848fb5c2b8152b0fd234bb410cf9605ff287d8c))
+- **spec:** Plan and tasks for the pull request status (074) ([`6074293`](https://github.com/shoaldev/coris/commit/60742937eadf028a4dfdd5ecb4e77575519891b2))
+- **spec:** Plan and tasks for splitting work (090) ([`bf6c79a`](https://github.com/shoaldev/coris/commit/bf6c79aa1d8edfb602ea5b39c33ef5d58b217f94))
+- **spec:** Plan and tasks for tests after a turn (082) ([`49eec08`](https://github.com/shoaldev/coris/commit/49eec08df0d9439289e3e533258fd18bd61a4a54))
+- **spec:** Folder contents, sandbox, secret files, decision log (091) ([`b7f63b4`](https://github.com/shoaldev/coris/commit/b7f63b41d18e8ef6b513c104c65d03e84653e278))
+- **spec:** Plan and tasks for what a folder brings (091) ([`be872aa`](https://github.com/shoaldev/coris/commit/be872aa32c5b9d1ccc627b48b5753ae256848a29))
+- **spec:** Note what a restricted folder shows in settings (091) ([`af58a11`](https://github.com/shoaldev/coris/commit/af58a1184ccba59df05ec27931cbb77e8ee83b3a))
+- **spec:** Plan for the command sandbox (092) ([`c74b3a9`](https://github.com/shoaldev/coris/commit/c74b3a982c8e1b117f0eb08d073174954d773fc5))
+- **spec:** Tasks and findings for the command sandbox (092) ([`b3b01ac`](https://github.com/shoaldev/coris/commit/b3b01acf211e186217dd0b4a422a6c4e665fc256))
+- **spec:** Follow the drawing of the command sandbox (092) ([`6ec8deb`](https://github.com/shoaldev/coris/commit/6ec8debb7dd77fb754ad2ccb765095ef318996c6))
+- **spec:** Plan and tasks for secret files (093) ([`3dbe324`](https://github.com/shoaldev/coris/commit/3dbe324d1ee950c6e18f2e9402caeebc2357a839))
+- **spec:** Plan and tasks for the decision log (094) ([`b705b79`](https://github.com/shoaldev/coris/commit/b705b79e7a93356d405b1e4a74d34a28d95e4e97))
+
+### Documentation
+
+- Describe the command sandbox and what it does not cover (092) ([`191db1d`](https://github.com/shoaldev/coris/commit/191db1d7f840378e4a9dca1a8fdb73ff4840bffa))
+- Describe secret files and what is not covered (093) ([`783101b`](https://github.com/shoaldev/coris/commit/783101b419ca0b6942d23016e9fdc9b46ce5602b))
+- Describe the log of decisions (094) ([`9c3a5ee`](https://github.com/shoaldev/coris/commit/9c3a5ee1c34f34ce2bbeeeca0e419e54a9ad8ee2))
+- Secret files in the log of decisions (094) ([`1a17b6c`](https://github.com/shoaldev/coris/commit/1a17b6c63ef7682b6f90c69d8df4625eef96d3d8))
+
+### Tests
+
+- **ui:** Log the fake cargo once its output is printed (077) ([`15ae717`](https://github.com/shoaldev/coris/commit/15ae71716f82bbae7edcb841b711562b8ec4b167))
+- **git:** Link the gh stand-in instead of copying it (094) ([`0ce3152`](https://github.com/shoaldev/coris/commit/0ce31527dc63b849008d5417802893955dc3c666))
+- **ui:** Pass on runners with gh and no git identity (074) ([`f139596`](https://github.com/shoaldev/coris/commit/f1395965c53e6f42a223f97b5e47f349142956c6))
+- **ui:** Wait for the reopened session's mode and model ([`d2d2f55`](https://github.com/shoaldev/coris/commit/d2d2f556f044ca004df1ae5201d69c81aa57fa97))
+- **ui:** Make three window tests independent of machine speed ([`628fe4a`](https://github.com/shoaldev/coris/commit/628fe4afaf3b190dd8d430161ae9556e3ce8f7b5))
+- **ui:** Make three more window tests independent of machine speed ([`6d6e25e`](https://github.com/shoaldev/coris/commit/6d6e25e9b1fd1e287ec776e48cee3ef7d1b140b3))
 ## [0.1.0-alpha.27] - 2026-12-25
 
 ### Features
