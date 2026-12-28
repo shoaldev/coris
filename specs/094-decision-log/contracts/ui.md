@@ -24,7 +24,7 @@ Drawn in `coris/screens/Decisions.dc.html` (cards 1 to 11) and `SettingsPermissi
 | Line | Text |
 |---|---|
 | The command, path or address | whole, up to twelve lines, then it scrolls |
-| Decided by | "Rule `npm *`, allowed · web", and "Removed since" in yellow; "You, for this session. Later ones like it read “Not asked”."; "Nobody. Claude Code ran this by its own rules, without asking Coris." |
+| Decided by | "Rule `npm *`, allowed · web", and "Removed since" in yellow; "You, for this session. Later ones like it read “Not asked”." of an address; "Nobody. Claude Code ran this by its own rules, without asking Coris." |
 | Session | "Fix flaky cart test · Codex · subagent Find flaky tests" |
 | Folder, Time | "web"; "26 December 2026, 16:31:07" |
 | Of a change | Before, After, File, Changed by: "Not in Coris’s settings: an editor, a pull or an agent", Time |

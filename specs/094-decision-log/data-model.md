@@ -33,8 +33,18 @@ It holds nothing else: no prompt, answer, output, content, account or usage (FR-
 
 ## Change
 
-`setting`: `(Setting, Scope)` or none. `Setting`: Mode, Action, Rule(kind, pattern), Sandbox, SandboxedCommands. None for
-trust, a folder's contents and the sandbox of one session, which are in no settings layer.
+`setting`: `(Setting, Scope)` or none. `Setting`: Mode, Action, Rule(kind, pattern), Sandbox, SandboxedCommands,
+SecretFile(pattern) (`093`). None for trust, a folder's contents, and the sandbox and the opened secret files of one
+session, which are in no settings layer.
+
+## Secret files (`093`)
+
+| What | Entry |
+|---|---|
+| A request to read one | Kind Other, its path. "Allow for this session" is `You(Session)`, and so is each later reading that it lets through |
+| One whose contents went out with a message | Kind Other, "Send .env", `You(Once)`. One that was only named has none |
+| "Let Commands Read It…", "Close Again" | Kind Permissions, "Read .env in commands: Denied → Allowed", `You(Session)` |
+| A pattern in Settings | Kind Permissions, "Secret files added: …" or "removed" |
 
 ## Filter
 

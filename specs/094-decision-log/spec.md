@@ -8,7 +8,7 @@
 
 **Input**: User description: "A decision log: which agent did what, and which rule allowed it, across all sessions"
 
-**Design reference**: `shoaldev/shoal-design`, commit `e238e43` on branch `feat/coris-decision-log`
+**Design reference**: `shoaldev/shoal-design`, commit `9ad7e4e` on branch `feat/coris-decision-log`
 
 **Screens**: `coris/screens/Decisions.dc.html`, `coris/screens/SettingsPermissions.dc.html`
 
@@ -185,6 +185,6 @@ The unexpected command was allowed by the rule `npm *`, which the developer had 
 - Coris already keeps the reason of a decision with the request in each saved chat, and has the masking of the traffic log. The log takes the reason from the decision and not from its text in the chat.
 - *Tried* on 2026-12-26: Claude Code (adapter 0.119.2) ran a reading of a file, `cat` and `grep` in the folder without a request, while a write outside the folder and `curl` did ask. So "Not asked" will be common for Claude Code.
 - An agent reports the tools it uses. What it does not report cannot be in the log.
-- `091`, `092` and `093` are not needed for this feature. Whichever is built later adds its entries (User Story 3, scenario 3).
+- `091`, `092` and `093` are not needed for this feature. Whichever is built later adds its entries (User Story 3, scenario 3). All three were built first, and their entries are in.
 - An agent that can write everywhere on the computer can also change this log. With `092` its commands cannot.
 - User Stories 1 and 2 ship together; 3 and 4 can follow.
