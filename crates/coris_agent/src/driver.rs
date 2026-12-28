@@ -1450,7 +1450,7 @@ struct Session {
     /// Choices for them not yet sent, and the one the agent has not answered
     /// (`085` R3).
     choices: Vec<Choice>,
-    choosing: bool,
+    choosing: Option<Choice>,
     /// A choice was refused while no message waited, and the user does not
     /// know yet: a message that comes now was sent counting on it.
     refusal_unseen: bool,
@@ -1489,6 +1489,31 @@ impl Session {
         self.prompting || self.remote_turn.is_some()
     }
 
+    /// The modes as the menu shows them: a mode that waits for the session to
+    /// open is there already.
+    fn shown_modes(&self) -> SessionModes {
+        let mut modes = self.modes.clone();
+        if let Some(mode) = &self.queued_mode {
+            modes.current = Some(mode.clone());
+        }
+        modes
+    }
+
+    /// The options as the menu shows them, with the choices the agent offers
+    /// but has not taken yet. A draft's stay the agent's own.
+    fn shown_config(&self) -> Vec<ConfigChoice> {
+        let mut config = self.config.clone();
+        let chosen = self.choosing.iter().chain(&self.choices);
+        for choice in chosen.filter(|_| !self.draft) {
+            if let Some(option) = config.iter_mut().find(|o| o.id == choice.option)
+                && option.values.iter().any(|v| v.value == choice.value)
+            {
+                option.current.clone_from(&choice.value);
+            }
+        }
+        config
+    }
+
     /// The waiting change of the folders can be made: nothing runs that it
     /// would end, and no answer is on its way.
     fn folders_due(&self) -> bool {
@@ -1499,7 +1524,7 @@ impl Session {
             && self.state == SessionState::Idle
             && !self.in_turn()
             && !self.reopening
-            && !self.choosing
+            && self.choosing.is_none()
             && self.choices.is_empty()
             && self.hidden.is_none()
             && self.cut.is_none()
@@ -2041,7 +2066,7 @@ impl Driver {
     /// the message that waited goes out.
     fn next_choice(&mut self, id: &SessionId) {
         loop {
-            let free = |s: &&mut Session| !s.choosing && !s.reopening;
+            let free = |s: &&mut Session| s.choosing.is_none() && !s.reopening;
             let Some(session) = self.sessions.get_mut(id).filter(free) else {
                 return;
             };
@@ -2076,7 +2101,7 @@ impl Driver {
                 return self.refuse_choice(id, choice, reason);
             }
             let switch = option.is_some_and(|o| o.switch);
-            session.choosing = true;
+            session.choosing = Some(choice.clone());
             let session = id.clone();
             self.pending.push(
                 self.conn
@@ -2101,7 +2126,7 @@ impl Driver {
         let Some(session) = self.sessions.get_mut(id) else {
             return;
         };
-        session.choosing = false;
+        session.choosing = None;
         match result {
             Ok(config) => {
                 self.config_reported(id, config);
@@ -2499,7 +2524,7 @@ impl Driver {
                 other_mode: None,
                 config: Vec::new(),
                 choices: Vec::new(),
-                choosing: false,
+                choosing: None,
                 refusal_unseen: false,
                 folder_change: None,
                 reopening: false,
@@ -2756,6 +2781,7 @@ impl Driver {
                 if let Some(modes) = &opened.modes {
                     session.modes = modes.clone();
                 }
+                let modes = opened.modes.as_ref().map(|_| session.shown_modes());
                 self.by_acp.insert(opened.session_id.clone(), id.clone());
                 self.emit(&id, SessionEvent::AgentSessionId(opened.session_id.clone()));
                 let caps = crate::AgentCaps {
@@ -2789,7 +2815,7 @@ impl Driver {
                         }
                     }
                 }
-                if let Some(modes) = opened.modes {
+                if let Some(modes) = modes {
                     self.emit(&id, SessionEvent::Modes(modes));
                 }
                 if let Some(config) = opened.config {
@@ -3121,7 +3147,7 @@ impl Driver {
     /// message queued while starting is already there).
     fn begin_turn(&mut self, id: &SessionId, message: OutgoingMessage, show: bool) {
         if let Some(session) = self.sessions.get_mut(id)
-            && (session.choosing || session.reopening || !session.choices.is_empty())
+            && (session.choosing.is_some() || session.reopening || !session.choices.is_empty())
         {
             // It goes out once the agent has the choices and the folders
             // (`085` FR-005).
@@ -3592,8 +3618,9 @@ impl Driver {
                 .map(|v| v.name.clone())
                 .or_else(|| Some(model.current.clone()));
         }
-        session.config.clone_from(&config);
-        self.emit(id, SessionEvent::Config(config));
+        session.config = config;
+        let shown = session.shown_config();
+        self.emit(id, SessionEvent::Config(shown));
     }
 
     fn prompted(&mut self, id: SessionId, turn: u32, result: Result<acp::Prompted, AcpError>) {
@@ -4301,10 +4328,11 @@ impl Driver {
                 mode,
                 result,
             } => {
-                if result.is_ok()
-                    && let Some(s) = self.sessions.get_mut(&session)
-                {
-                    s.modes.current = Some(mode);
+                if let Some(s) = self.sessions.get_mut(&session) {
+                    // Not taken: the menu goes back to the mode that holds.
+                    if result.is_ok() {
+                        s.modes.current = Some(mode);
+                    }
                     let modes = s.modes.clone();
                     self.emit(&session, SessionEvent::Modes(modes));
                 }
@@ -4754,7 +4782,7 @@ impl Driver {
             AgentUpdate::Mode(mode) => {
                 if let Some(s) = self.sessions.get_mut(id) {
                     s.modes.current = Some(mode);
-                    let modes = s.modes.clone();
+                    let modes = s.shown_modes();
                     self.emit(id, SessionEvent::Modes(modes));
                 }
             }

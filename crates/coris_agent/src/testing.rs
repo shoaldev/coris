@@ -811,6 +811,9 @@ pub struct Script {
     /// Refuses these choices, as `<option>=<value>`.
     #[serde(default)]
     pub refuse_config: Vec<String>,
+    /// Modes the agent refuses.
+    #[serde(default)]
+    pub refuse_modes: Vec<String>,
     /// Never answers a choice.
     #[serde(default)]
     pub silent_config: bool,
@@ -1958,6 +1961,11 @@ async fn run_fake(
         .on_receive_request(
             async move |r: SetSessionModeRequest, responder, cx| {
                 f7.script.record(format!("session/set_mode:{}", r.mode_id.0));
+                if f7.script.refuse_modes.iter().any(|m| **m == *r.mode_id.0) {
+                    return responder.respond_with_error(
+                        agent_client_protocol::Error::invalid_params().data("not available"),
+                    );
+                }
                 responder.respond(SetSessionModeResponse::new())?;
                 cx.send_notification(SessionNotification::new(
                     r.session_id,

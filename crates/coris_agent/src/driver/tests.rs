@@ -1366,10 +1366,46 @@ fn a_mode_and_a_model_chosen_while_opening_are_sent_once_open() {
     h.process.set_config(&id, "model".into(), "big".into());
     h.until("plan", |e| matches!(e, AgentEvent::Session { event: SessionEvent::Modes(m), .. } if m.current.as_deref() == Some("plan")));
     h.until("big", |e| matches!(e, AgentEvent::Session { event: SessionEvent::Config(c), .. } if c[0].current == "big"));
+    // The menus show both before the agent has them; a message goes after.
+    h.process.prompt(&id, "hi".into());
+    assert_eq!(h.until_ended(&id), TurnOutcome::Ended);
     let calls = script.calls();
     assert!(calls.contains(&"session/set_mode:plan".to_owned()));
     // Only the last value of an option goes out.
     assert!(!calls.contains(&"session/set_config_option:model=small".to_owned()));
+    // The menus never went back to what the agent opened with.
+    for event in &h.seen {
+        match event {
+            AgentEvent::Session {
+                event: SessionEvent::Modes(m),
+                ..
+            } => assert_eq!(m.current.as_deref(), Some("plan")),
+            AgentEvent::Session {
+                event: SessionEvent::Config(c),
+                ..
+            } => assert_eq!(c[0].current, "big"),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn a_mode_the_agent_refuses_goes_back() {
+    let tmp = dir();
+    let mut script = Script::new();
+    script.modes = vec![
+        ("default".into(), "Ask".into()),
+        ("plan".into(), "Plan".into()),
+    ];
+    script.refuse_modes = vec!["plan".into()];
+    let mut h = Harness::new(script);
+    h.ready();
+    let id = SessionId::new();
+    h.process.open(id.clone(), tmp.path().to_path_buf(), None);
+    h.process.set_mode(&id, "plan".into());
+    let is = |mode: &'static str| move |e: &AgentEvent| matches!(e, AgentEvent::Session { event: SessionEvent::Modes(m), .. } if m.current.as_deref() == Some(mode));
+    h.until("the choice", is("plan"));
+    h.until("the mode that holds", is("default"));
 }
 
 #[test]
