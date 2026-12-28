@@ -403,7 +403,10 @@ fn a_card_in_another_session_is_named_by_a_dialog_without_its_text(cx: &mut Test
     });
     assert!(!present(cx, o.window, "dialog-allow"));
     assert!(!present(cx, o.window, "call-once"));
-    assert_eq!(state(cx, o, &t.a), SessionState::NeedsApproval);
+    // The card is told of before the state.
+    wait_until(cx, "the state", |cx| {
+        state(cx, o, &t.a) == SessionState::NeedsApproval
+    });
     assert!(got(cx, o, &t.b).is_empty());
 }
 
