@@ -403,6 +403,9 @@ enum AgentCommand {
         id: String,
         value: String,
     },
+    SawRefusal {
+        session: SessionId,
+    },
     Authenticate {
         method: String,
     },
@@ -1064,6 +1067,14 @@ impl AgentProcess {
         });
     }
 
+    /// The user was told of a [`SessionEvent::ChoiceRefused`]. A message sent
+    /// before that comes back as [`SessionEvent::Unsent`].
+    pub fn saw_refusal(&self, session: &SessionId) {
+        self.send(AgentCommand::SawRefusal {
+            session: session.clone(),
+        });
+    }
+
     /// `authenticate` with the login method the user picked (FR-015).
     pub fn authenticate(&self, method: String) {
         self.send(AgentCommand::Authenticate { method });
@@ -1440,6 +1451,9 @@ struct Session {
     /// (`085` R3).
     choices: Vec<Choice>,
     choosing: bool,
+    /// A choice was refused while no message waited, and the user does not
+    /// know yet: a message that comes now was sent counting on it.
+    refusal_unseen: bool,
     /// Folders that wait to be told to the agent (`085` R10), and whether
     /// the session is being opened again with a new list.
     folder_change: Option<PendingFolders>,
@@ -1960,6 +1974,11 @@ impl Driver {
             AgentCommand::AnswerWrite { request, written } => self.answer_write(request, written),
             AgentCommand::SetMode { session, mode } => self.set_mode(session, mode),
             AgentCommand::SetConfig { session, id, value } => self.choose(&session, id, value),
+            AgentCommand::SawRefusal { session } => {
+                if let Some(s) = self.sessions.get_mut(&session) {
+                    s.refusal_unseen = false;
+                }
+            }
             AgentCommand::Authenticate { method } => {
                 let future = self.conn.authenticate(method);
                 self.pending.push(future.map(Done::Authenticated).boxed());
@@ -2102,6 +2121,7 @@ impl Driver {
         };
         session.choices.clear();
         let held = session.queued_prompt.take();
+        session.refusal_unseen = held.is_none();
         let config = session.config.clone();
         self.emit(id, SessionEvent::Config(config));
         self.emit(id, SessionEvent::ChoiceRefused { choice, reason });
@@ -2480,6 +2500,7 @@ impl Driver {
                 config: Vec::new(),
                 choices: Vec::new(),
                 choosing: false,
+                refusal_unseen: false,
                 folder_change: None,
                 reopening: false,
                 snapshots: HashMap::new(),
@@ -2993,6 +3014,11 @@ impl Driver {
         let foreign = session.remote_turn.is_some();
         if session.state != SessionState::Idle && !foreign {
             return;
+        }
+        // The agent's refusal and the message crossed (`085` FR-003).
+        if session.refusal_unseen {
+            self.apply(id, Update::UserPrompt(message.clone()));
+            return self.unsend(id, message, TurnOutcome::Failed);
         }
         if foreign && session.turn_changes > 0 {
             let turn = session.turn;

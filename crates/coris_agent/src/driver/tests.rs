@@ -5093,6 +5093,37 @@ fn a_refused_choice_gives_the_message_back() {
     assert_eq!(sent(&script), ["model=small", "hi"]);
 }
 
+/// The agent answers before the message comes, and the user does not know.
+#[test]
+fn a_message_that_crosses_a_refusal_comes_back() {
+    let tmp = dir();
+    let mut script = with_options();
+    script.refuse_config = vec!["model=small".into()];
+    let mut h = Harness::new(script.clone());
+    h.ready();
+    let id = h.open(tmp.path());
+    h.process.set_config(&id, "model".into(), "small".into());
+    h.until("the refusal", |e| {
+        matches!(
+            e,
+            AgentEvent::Session {
+                event: SessionEvent::ChoiceRefused { .. },
+                ..
+            }
+        )
+    });
+    h.process.prompt(&id, "hi".into());
+    assert_eq!(h.until_ended(&id), TurnOutcome::Failed);
+    assert_eq!(h.refused(), (vec!["Small".into()], vec!["hi".into()]));
+    assert_eq!(h.states[&id], SessionState::Idle);
+    assert!(h.entries(&id).is_empty());
+    // Once the user knows, it goes with what the agent has.
+    h.process.saw_refusal(&id);
+    h.process.prompt(&id, "hi".into());
+    assert_eq!(h.until_ended(&id), TurnOutcome::Ended);
+    assert_eq!(sent(&script), ["model=small", "hi"]);
+}
+
 #[test]
 fn a_choice_the_new_model_does_not_have_is_refused() {
     let tmp = dir();

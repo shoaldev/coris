@@ -2089,6 +2089,11 @@ impl AgentSessions {
         if let SessionEvent::Decided(entries) = event {
             return self.decided(agent, id, entries, cx);
         }
+        if let SessionEvent::ChoiceRefused { .. } = event
+            && let Some((process, _)) = self.processes.get(agent)
+        {
+            process.saw_refusal(id);
+        }
         if self.draft_event(id, &event, cx)
             || self.side_event(id, &event)
             || self.resolver_event(id, &event, cx)
