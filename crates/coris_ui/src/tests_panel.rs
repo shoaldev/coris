@@ -1212,6 +1212,7 @@ mod tests {
         let o = open_view(cx, api);
         cargo(&o, "", "sleep 30");
         press_on(cx, &o, "test-run", "rejects_too_much");
+        wait_until(cx, "cargo", |_| asked(&o).len() == 1);
         press_on(cx, &o, "test-stop", "rejects_too_much");
         assert_eq!(wait_tests(cx, &o), RunEnd::Stopped);
         assert_eq!(listed(cx, &o)[5], "rejects_too_much not run");

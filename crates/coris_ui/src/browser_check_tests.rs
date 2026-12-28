@@ -358,18 +358,22 @@ fn a_browser_is_offered_added_and_the_request_waits_for_it(cx: &mut TestAppConte
         assert_eq!(session.info.state, SessionState::Starting);
         w.press("enter", cx);
     });
-    let first = cx.update(|cx| {
+    cx.update(|cx| {
         agents.update(cx, |a, cx| {
             let starting = a.session(&of).unwrap().info.state == SessionState::Starting;
             a.send_message(&of, "And hurry.".into(), false, cx).unwrap();
             let queued = a.session(&of).unwrap().info.queue.rows().len();
             assert!(!starting || queued == 1, "the first is not replaced");
-            prompts(&script)
         })
     });
-    assert_eq!(first, 0);
     wait_until(cx, "both", |_| prompts(&script) == 2);
     let calls = script.calls();
+    let opened = calls.iter().rposition(|c| c == "session/new");
+    let prompted = calls.iter().position(|c| c.starts_with("session/prompt:"));
+    assert!(
+        opened < prompted,
+        "sent before the agent was back: {calls:?}"
+    );
     let mut sent = calls.iter().filter(|c| c.starts_with("session/prompt:"));
     assert!(sent.next().unwrap().contains(&request(port)));
     assert!(sent.next().unwrap().contains("And hurry."));

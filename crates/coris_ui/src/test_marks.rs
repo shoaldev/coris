@@ -813,6 +813,7 @@ mod tests {
     use crate::edit_commands::tests::{act, can, go, open, run, text, type_in};
     use crate::files::tests::{Opened, right_click, write};
     use crate::git_panel::tests::{click, label, present, with};
+    use crate::tasks_panel::tests::wait_until;
     use crate::testing::tests::{
         FAILS, IGNORED, PASSES, api, asked, cargo, id, lib, open_tests, orders, pick, program,
         toasts, wait_tests,
@@ -865,6 +866,7 @@ mod tests {
         open(cx, &o, "src/orders.rs");
         assert_eq!(mark(cx, &o, 11), "rejects_too_much, running");
         assert_eq!(mark(cx, &o, 4), "tests, running");
+        wait_until(cx, "cargo", |_| asked(&o).len() == 1);
         let root = o.proj();
         act(cx, &o, |s, _, cx| s.stop_tests(&root, cx));
         wait_tests(cx, &o);
