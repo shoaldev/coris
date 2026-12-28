@@ -500,6 +500,9 @@ fn the_merge_editor_opens_after_a_question(cx: &mut TestAppContext) {
     let script = Script::new().on_prompt("wait", vec![Step::WaitCancel]);
     let o = open_with(cx, script, "", |proj| {
         repo(proj);
+        // Coris merges here itself, and a CI runner's account has no name.
+        git(proj, &["config", "user.name", "T"]);
+        git(proj, &["config", "user.email", "t@e"]);
         write(proj, "a.txt", "one\n");
         commit(proj, "base.txt");
         // The base goes on beside the branch, and both change a line.

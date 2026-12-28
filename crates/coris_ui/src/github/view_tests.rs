@@ -211,6 +211,10 @@ fn without_gh_a_hint_shows_until_it_is_closed(cx: &mut TestAppContext) {
     let (o, _, stand) = open(cx, None);
     assert!(!present(cx, o.window, "github-hint"));
     stand.uninstall();
+    // Only the stand-in's folder: a CI runner has a `gh` in `/usr/bin`.
+    let path = vec![("PATH".into(), stand.path("").into())];
+    let list = agents(cx, &o);
+    cx.update(|cx| list.update(cx, |a, _| a.set_env(path)));
     pass(cx, 60);
     pass(cx, 300);
     let says = label(cx, o.window, "github-hint");
