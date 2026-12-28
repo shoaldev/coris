@@ -17,7 +17,10 @@ use crate::agent_sessions::window_tests::{
 use crate::files::tests::Opened;
 use crate::git_panel::tests::with;
 
-const GH: &str = include_str!("../../../coris_git/tests/fixtures/gh");
+const GH: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../coris_git/tests/fixtures/gh"
+);
 
 /// The stand-in, and what it answers.
 pub(crate) struct Stand {
@@ -34,10 +37,10 @@ impl Stand {
     }
 
     pub fn install(&self) {
-        use std::os::unix::fs::PermissionsExt as _;
-        let gh = self.dir.path().join("gh");
-        fs::write(&gh, GH).unwrap();
-        fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
+        // Linked, not written: a file this process has open for writing is
+        // inherited by whatever another test starts at that moment, and Linux
+        // refuses to run it (`ETXTBSY`).
+        std::os::unix::fs::symlink(GH, self.dir.path().join("gh")).unwrap();
     }
 
     pub fn uninstall(&self) {

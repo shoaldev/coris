@@ -21,7 +21,10 @@ impl Stand {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let gh = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/gh");
-        fs::copy(gh, dir.path().join("gh")).unwrap();
+        // Linked, not copied: a file this process has open for writing is
+        // inherited by whatever another test starts at that moment, and Linux
+        // refuses to run it (`ETXTBSY`).
+        std::os::unix::fs::symlink(gh, dir.path().join("gh")).unwrap();
         fs::create_dir(dir.path().join("own")).unwrap();
         Stand { dir }
     }
