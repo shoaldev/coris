@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Send search results to the agent, and Open in editor: make the parts of the Search view work that are still faded (Send to agent, Open in editor, Open New Search Editor)"
 

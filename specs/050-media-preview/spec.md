@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: preview images and SVG like VS Code, and make the Markdown preview easy to read by learning from VS Code's built-in preview. Audio, video and a preview beside the source with scroll sync are out of scope.
 

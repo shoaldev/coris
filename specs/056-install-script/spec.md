@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: Install script and Linux self-update from the tarball, learned from Zed (zed.dev/install.sh, crates/auto_update). Replaces the Linux packaging decisions of 045-auto-update, 046-linux-packages and 054-package-repository. Linux ships only the tarball: remove the AppImage, the .deb, the .rpm, the apt/dnf repository on GitHub Pages and the app code that only served them; keep the tarball, SHA256SUMS and its minisign signature. No migration support for existing .deb/.rpm/repository installs beyond README and release notes. One `curl -fsSL <url> | sh` installs Coris on Linux (into `~/.local/coris.app`, `~/.local/bin/coris`, a launcher entry with its icon, no root, no shell files edited) and on macOS (`Coris.app` in `/Applications`, `~/.local/bin/coris`); Stable or Preview through an environment variable. A Linux install in a writable `coris.app` folder replaces itself on update like the macOS app; other installs only announce. Where the script is hosted is decided in the plan.
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Draft
+**Status**: Withdrawn (built, then replaced; below)
 
 **Replaced**: the `.deb`, `.rpm` and AppImage are no longer built; Linux installs with the script of [`056-install-script`](../056-install-script/spec.md).
 

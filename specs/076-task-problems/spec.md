@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Problem matchers: put the errors in a task's output into PROBLEMS, useful also when language servers are off; and user-defined tasks read from `.vscode/tasks.json`, run only in a trusted folder"
 

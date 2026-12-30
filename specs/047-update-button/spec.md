@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: keep checking for updates on its own; when a newer version exists, show an Update button beside the two sidebar toggles; only a press downloads it, with the download's percent inside the button; when it is done, restart and update at once, asking first only when work is still running. Rename "Install updates automatically" to "Check for updates automatically"; Off means Coris never checks on its own.
 

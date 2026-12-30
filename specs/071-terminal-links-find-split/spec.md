@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Open file paths (src/a.rs:42:5) and URLs from the terminal, find in the terminal, split a terminal side by side, and make the Terminal menu items that are still disabled work"
 

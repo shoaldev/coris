@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented (the check by hand with a real agent is still to do, T017)
 
 **Input**: User description: "Run the tests by itself after each turn of the agent, for folders where the user turned it on"
 

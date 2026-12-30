@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Menu LSP ở bottom bar đã được chuyển vào có design mới, hãy update. Ngoài ra các Dropdown ở Command Center cần hiện scroll nếu dài - với macOS giữ hành vi chỉ hiện khi cuộn, các OS khác dùng đúng OS" (the bottom bar's language server menu has a new design, update it; also, the Command Center's dropdowns must show a scrollbar when they are long: on macOS only while scrolling, on other systems as the system does)
 

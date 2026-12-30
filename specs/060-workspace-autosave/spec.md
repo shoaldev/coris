@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Workspace saves itself when folders are added or removed, as in VS Code. Today a saved workspace's file is not rewritten when a folder is added or removed, so the change is lost when the window closes; an unsaved workspace of several folders has no key, so its layout, its place in the recent list and its reopening at start-up are all lost on close or Quit, without a question. Wanted: (A) a saved workspace rewrites its file at once; (B) an unsaved workspace of several folders is kept by Coris in its user data directory as an Untitled workspace, reopened after Quit, and closing its window asks Save / Don't Save / Cancel. Not chosen: forcing Save As when the second folder is added."
 

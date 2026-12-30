@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: a folder's `.mcp.json` is read by Claude Code itself, not by Coris. Typing `/mcp` in the composer opens a popover listing the session's servers; a server that needs it can be signed in from there; once signed in, Claude can use its tools in the same session. This is the `052` part of `051`'s split: `/mcp` in the composer, what a running session reports per server, sign-in asked from a session, a server that failed in a session (Reconnect), Reconnect and Turn off for a session.
 

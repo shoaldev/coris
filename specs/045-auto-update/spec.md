@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Draft
+**Status**: Implemented; replaced in part (below)
 
 **Replaced in part**: the Linux AppImage install kind is replaced by the Linux `coris.app` folder of [`056-install-script`](../056-install-script/spec.md) (FR-008).
 

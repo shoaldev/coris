@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: Cards 2 (Follow the agent), 3 (Comment on a line of the diff) and 4 (Keep or reject each change) of the AgentFlow board. Depends on `027-agent-sessions` (sessions, tool calls, the turn status line, the recorded pre-edit text and the review of User Story 3a), `018-editor` (editor tabs), `021-source-control-review` (the diff view of a changed file) and `017-settings-keymap` (bindings). Queued sending of comments during a turn comes from `028-chat-details`.
 

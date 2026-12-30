@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: update the subagent design (full: transcript blocks, Stop, the subagent's transcript, the sessions list, the composer chip and the Agent map).
 

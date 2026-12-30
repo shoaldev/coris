@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: cards 7–9 of the design's “Checkpoints, forks and worktrees” board (2026-12-21). A folder's `.coris/worktree.toml` says which ignored files to copy into a new worktree and which commands to run once before the agent's first turn (`[setup]`), and which commands run the project (`[run]`). Run in the session header starts one of them in that worktree with its own `$PORT`; a chip shows it running and opens it in the browser. After the session's branch is merged, the session offers Archive: remove the worktree, optionally delete the branch, stop what runs. Split from `064-checkpoints-fork`; `066-parallel-attempts` builds on it.
 

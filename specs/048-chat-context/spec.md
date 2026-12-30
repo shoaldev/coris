@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: the user's message fits its text, with a max width as in VS Code; update the composer to the design, also on the new session screen, where icons are missing; find out why the context shows nothing and make it work.
 

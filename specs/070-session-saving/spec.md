@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Write this optimization as a new spec": saving sessions rewrites the whole conversation on the interface's thread, and a crash in the middle of a turn loses that turn.
 

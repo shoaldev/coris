@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: cards 5–6 of the design's “Checkpoints, forks and worktrees” board (2026-12-21). In New session, “+ agent” adds a second attempt at the same prompt; each attempt runs in its own branch and worktree, grouped under one row in Sessions. Once two attempts have changes, Compare opens an editor tab with the size of each change, tests, time and tokens, the files each one touched, a three-way view per file, and Keep A / Keep B. Builds on `064-checkpoints-fork` and `065-worktree-setup-run`.
 

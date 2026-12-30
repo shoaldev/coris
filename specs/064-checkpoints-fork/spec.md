@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: cards 1–4 of the design's “Checkpoints, forks and worktrees” board (2026-12-21). Before each message is sent, Coris saves the session's working copy as a checkpoint; under each message the user can Edit it in place, Restore checkpoint (conversation, code or both), Fork from here into a new session on its own branch and worktree, or Copy. The rest of the board is split off: worktree setup, Run and archive after merge in `065-worktree-setup-run`; one task with several agents and Compare in `066-parallel-attempts`.
 

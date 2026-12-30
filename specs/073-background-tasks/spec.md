@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Background tasks: see, read and stop what the agent leaves running." Covers: a background command's card in the chat, the list of a session's tasks, their output, turns the agent starts by itself when a task ends, and not ending tasks without asking.
 

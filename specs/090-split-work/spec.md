@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Draft
+**Status**: Implemented (the check by hand with real agents is still to do, T020)
 
 **Input**: User description: "Orchestration with approval: an agent proposes splitting a task into several sessions, the user approves the split once, Coris opens those sessions each in its own worktree, and the results are gathered back to the session that proposed it"
 

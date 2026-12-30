@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Draft
+**Status**: Implemented (the last run of the gates and the walk with the real adapters, T024, are not recorded)
 
 **Input**: Cards 5 (Draft the commit message) and 6 (Draft the pull request) of the AgentFlow board. Depends on `027-agent-sessions` (agent registry, adapter processes, sessions and worktrees), `004-git-panel` and `021-source-control-review` (the commit box, the trust check, the error dialog), `005-git-graph` and `023-graph-git-operations` (the commit menu), `026-settings-git` (Pull request creation), `007-settings` (the Agents section) and `008-command-palette`.
 

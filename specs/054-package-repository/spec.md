@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Withdrawn (built, then replaced; below)
 
 **Replaced**: the apt/dnf repository is withdrawn; Linux installs and updates through [`056-install-script`](../056-install-script/spec.md).
 

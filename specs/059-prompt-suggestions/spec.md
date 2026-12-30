@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "A suggestion of the next message under the chat, from the agent, one at a time." Covers: the grey suggestion in the empty composer, using, replacing and ignoring it, when there is none, and the setting that turns it off with its cost.
 

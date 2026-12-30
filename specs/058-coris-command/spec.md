@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Install Coris in PATH to open folders with `coris .`, as VS Code does with `code`." Covers: installing and removing the command from inside Coris, what a path given to the command opens when Coris is already running, the command's options, `--wait` for git's editor, and the command inside Coris's own terminals.
 

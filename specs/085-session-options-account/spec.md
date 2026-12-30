@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "One spec for the commands of the agents' terminals that Coris has no control for: Fast and Ultracode, the account with log in and log out, and more folders for a session. And choose the model and effort already in a new session, once the agent is chosen"
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-12
 
-**Status**: Draft (parked on 2026-12-12; resumed and brought up to date on 2026-12-17: settings are JSON, the Settings › Language servers page and the palette's symbols are part of this feature, trust as in `051-mcp-servers`, "Send to agent" works; amended on 2026-12-18: a folder's switches are kept in the user's settings, not in the folder)
+**Status**: Implemented (parked on 2026-12-12; resumed and brought up to date on 2026-12-17: settings are JSON, the Settings › Language servers page and the palette's symbols are part of this feature, trust as in `051-mcp-servers`, "Send to agent" works; amended on 2026-12-18: a folder's switches are kept in the user's settings, not in the folder)
 
 **Input**: User description: "Lãy lập spec cho tính năng tích hợp LSP để view file - hãy học Zed" (write the spec for integrating language servers into the file view, learning from Zed). Milestone M2 of `docs/ARCHITECTURE.md`, part 3 of 3, after the editor (`018-editor`) and workspace search (`010-search`).
 

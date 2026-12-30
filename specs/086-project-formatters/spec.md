@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Draft
+**Status**: Implemented; checked by hand. T009's tests on Linux are still to do (T024)
 
 **Input**: User description: "Format on Save as in VS Code: Coris finds out by itself whether a project uses Prettier, Biome or oxfmt, asks once, and then formats each file on save with it"
 

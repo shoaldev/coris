@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: implement the MCP servers design: Settings › MCP servers (installed list, the selected server, Add server, trust), the servers passed to agents, the server chips in New session and the "Servers changed · Reload session" bar. Browse the MCP Registry is a later spec; `/mcp` in the composer (live status in a session, sign-in, reconnect) is `052`. Secrets: `${env:NAME}` here; keychain secrets and sign-in from Settings follow in their own spec (Constitution IV, 1.1.0).
 
