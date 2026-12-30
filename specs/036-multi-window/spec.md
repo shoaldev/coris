@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-14
 
-**Status**: Implemented (manual walk of quickstart.md pending)
+**Status**: Implemented
 
 **Input**: User description: "Multiple windows: File › New Window (and the palette's Ctrl+Enter in Recent) opens another Coris window, each showing its own workspace (or the welcome screen) with its own sessions, agents, terminals, editors and layout. Covers: New Window behavior, opening a workspace already open in another window (focus that window instead), Close Window vs quitting with several windows (agent/terminal/unsaved confirmations per window), which windows reopen at startup when "Reopen last workspace" is set, menu enabled state per focused window, and session saving per workspace so two windows never write each other's sessions. Builds on 001-app-shell (one workspace per window), 008-command-palette (Ctrl+Enter opens in a new window), 009-welcome, 020-terminal (two windows each have their own terminals), 027-agent-sessions, 035-menu-bar (New Window has no binding until built)."
 

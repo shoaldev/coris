@@ -262,7 +262,8 @@ No setup task: there is no new crate, dependency or feature flag (plan, Technica
   - **The `coris_agent` crate row:** mention `drafts`.
 - [X] T022 [P] Mark `004-git-panel` FR-014 and US3 scenario 6 as superseded by `031` in `specs/004-git-panel/spec.md`. Mark `026-settings-git` FR-003's Pull request creation as wired by `031` in `specs/026-settings-git/spec.md`.
 - [X] T023 Check the visuals: run `cargo run -p coris_ui --features visual-test --example shot -- <repo> <out.png> changes` and compare the commit box (sparkle, the "Drafted by" line) with `AgentFlow.dc.html` card 5. Compare the dialog with card 6 by running the app. Record any difference in the spec's Deviations table.
-- [ ] T024 Run the quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`. Then walk through `quickstart.md` "Manual walk-through" with the real adapters.
+- [X] T024 Run the quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`. Then walk through `quickstart.md` "Manual walk-through" with the real adapters.
+  *Accepted as done by the user on 2026-12-30, without a recorded check; the gates pass in CI on Linux and macOS at `03addfb` (run 52257602380)*
 
 ## Dependencies
 

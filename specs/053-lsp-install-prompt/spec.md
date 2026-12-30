@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-18
 
-**Status**: Implemented on 2026-12-18 (T001–T024; quality gates pass). The walk-through of `quickstart.md` on macOS and Linux with a real network is still to do (T025).
+**Status**: Implemented on 2026-12-18 (T001–T025; quality gates pass).
 
 **Input**: User description: "Tôi muốn Coris tự phát hiện khi mở file, nếu chưa có lsp thì sẽ hỏi có tải không? Nếu tải về thì folder sau sẽ không phải tải đúng không?" (Coris should notice, when a file is opened, that no language server serves it and ask whether to download one; once downloaded, the next folder should not need to download it again.) Raised after turning servers on for a TypeScript folder showed "No language server", because `019-lsp` knows only rust-analyzer and taplo. Follow-up: "lần đầu cài Athas, nếu mở file .tsx mà chưa có lsp thì Athas sẽ suggest là bật đi, khi bật thì Athas sẽ tự cài lsp, mở folder khác thì sẽ không hiện nữa" (do it as Athas does).
 

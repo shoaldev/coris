@@ -59,7 +59,8 @@
 - [x] T016 Views in `crates/coris_ui/src/visual.rs` and `decisions_view/sample.rs`, listed in `crates/coris_ui/examples/shot.rs`; compared with the drawing (depends on T013)
 - [x] T017 Quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (SC-001)
 - [x] T019 The decisions of `093`, once the branches came together: requests, what is sent, what commands may read, the patterns (US3.3; `data-model.md`, Secret files). Tests in `driver/tests.rs`, `decisions/tests.rs` and `agent_sessions/secrets_tests.rs`
-- [ ] T018 The checks by hand of `quickstart.md`, SC-004 (depends on T016)
+- [x] T018 The checks by hand of `quickstart.md`, SC-004 (depends on T016)
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 

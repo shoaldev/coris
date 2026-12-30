@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-12
 
-**Status**: Implemented (the visual walk of quickstart steps 2 to 6 against the design is still to do, T037)
+**Status**: Implemented
 
 **Input**: The rest of milestone M4 in `docs/ARCHITECTURE.md` (source control: status, diff, hunk staging, commit, branches, sync). `004-git-panel` already shows the real repositories of the workspace with status, stage, unstage, discard, commit, sync and refs. This feature adds a diff view of a changed file opened from the Changes tab, staging, unstaging and discarding one hunk at a time, and switching to or creating a branch from the repository header. Done when a full commit, reviewed hunk by hunk on a new branch, is made without leaving the app.
 

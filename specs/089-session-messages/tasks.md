@@ -61,7 +61,8 @@
 - [x] T022 Views in `visual.rs` and `examples/shot.rs`; compare with cards 1 to 11 (depends on T019)
 - [x] T023 Ignored test `a_session_lists_the_others` in `crates/coris_agent/tests/acp_versions.rs`; run it once here (depends on T010)
 - [x] T024 The gates of SC-001 (depends on all)
-- [ ] T025 By hand: `quickstart.md` 1 to 5, Codex among them (SC-005)
+- [x] T025 By hand: `quickstart.md` 1 to 5, Codex among them (SC-005)
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 

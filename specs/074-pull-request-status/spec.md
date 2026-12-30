@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Implemented (the check by hand is still to do, T031)
+**Status**: Implemented
 
 **Input**: User description: "Follow the pull request of a session: checks and reviews, and hand them to the agent." Covers: the pull request of a session's branch in the header and the sidebar, its checks and reviews, putting a failed check or chosen comments in the message box, letting the agent fix failing checks, and what follows a merge. Extended on 2026-12-25: "Merge when ready", GitHub's own auto-merge switched on from the pull request's popover.
 

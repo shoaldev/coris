@@ -182,7 +182,8 @@ No shared prerequisite: each story builds on code that already exists (`027`, `0
 ## Phase 7: Polish & Cross-Cutting
 
 - [X] T029 [P] Update `docs/ARCHITECTURE.md` › Agents: the **Terminal** bullet gets the hand-off (resume command, close, lock, reload from the agent), and **Review after the write** gets the agent-line bar computed from the review store.
-- [ ] T030 Walk through `quickstart.md` steps 1–3 with the real Claude Code and Codex CLIs. If `codex resume <id>` does not open the ACP session (R1), remove Codex's built-in `resume` in `crates/coris_agent/src/lib.rs` and add a row to the spec's Deviations.
+- [X] T030 Walk through `quickstart.md` steps 1–3 with the real Claude Code and Codex CLIs. If `codex resume <id>` does not open the ACP session (R1), remove Codex's built-in `resume` in `crates/coris_agent/src/lib.rs` and add a row to the spec's Deviations.
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 - [X] T031 [P] Update the deviation rows that wait for `012`:
   - `specs/018-editor/spec.md` (status letter, Green bar legend);
   - `specs/010-search/spec.md` (status letter);

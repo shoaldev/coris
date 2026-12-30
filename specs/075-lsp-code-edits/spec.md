@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Implemented, User Stories 1 to 5; walked by hand on macOS. A run on Linux is still to do (quickstart)
+**Status**: Implemented, User Stories 1 to 5
 
 **Input**: User description: "Language server editing: code actions and quick fixes, rename symbol, format document and selection; also completion placeholders, automatic imports and signature help, which `019-lsp` left to a later spec"
 

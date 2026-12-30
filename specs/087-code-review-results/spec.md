@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Implemented (the check by hand with Claude Code and Codex is still to do, T032)
+**Status**: Implemented
 
 **Input**: User description: "Review: the results of /code-review show as a card, with a button to fix each finding"
 

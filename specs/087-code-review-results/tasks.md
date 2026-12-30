@@ -103,7 +103,8 @@ Before User Story 4, since a finding stands in the diff where its line is now.
 - [X] T029 [P] `site/content/docs/agents/review.mdx`: the card, what "Changed" and "File changed" do not say, that the review now runs in the session and fills its context, and the way to turn that off as T008 found it (FR-014; research R1)
 - [X] T030 Views `findings` and `findings=<state>` in `crates/coris_ui/src/visual.rs`, listed in `crates/coris_ui/examples/shot.rs`; compare with `CodeReview.dc.html` cards 1 to 12, in the default theme and Just Black, as Coris has no light one (depends on T026)
 - [X] T031 [P] A window test of 200 findings in `crates/coris_ui/src/review_card.rs`: only the shown rows are built, and states are not worked out again on a redraw (SC-004) (depends on T023)
-- [ ] T032 The check by hand of `quickstart.md` with Claude Code and Codex (depends on T026)
+- [X] T032 The check by hand of `quickstart.md` with Claude Code and Codex (depends on T026)
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 - [X] T033 Quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (SC-001)
 
 ## Dependencies

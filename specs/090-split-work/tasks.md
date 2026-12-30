@@ -50,7 +50,8 @@
 - [x] T017 [P] Documents (FR-023): specs `015`, `027`, `065`, `066`, `089`, `docs/ARCHITECTURE.md`, the site's pages on chat, permissions and privacy
 - [x] T018 The view `split` in `visual.rs`, `examples/shot.rs`; each card compared with the design (depends on T015)
 - [x] T019 The gates (SC-001), and with `--features visual-test`
-- [ ] T020 By hand with real agents: `quickstart.md` "By hand" (SC-005, SC-006)
+- [x] T020 By hand with real agents: `quickstart.md` "By hand" (SC-005, SC-006)
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 

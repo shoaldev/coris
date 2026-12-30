@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Implemented (the visual check against the design and the quickstart walk are still to do, T028 and T029); design `b0b3d17` specified; User Stories 5 and 6 built (FR-009, FR-010, FR-011); Tasks and Timeline are dimmed until `033-tasks` and `034-timeline`
+**Status**: Implemented; design `b0b3d17` specified; User Stories 5 and 6 built (FR-009, FR-010, FR-011); Tasks and Timeline are dimmed until `033-tasks` and `034-timeline`
 
 **Input**: Build the main window to the layout of the design's `Main` screen, with placeholder data. Depends on `002-rebrand-coris`.
 

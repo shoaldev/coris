@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Implemented (scope narrowed 2026-12-12: graph and action bar; see Clarifications). The visual walk against the design (T033) is still to do.
+**Status**: Implemented (scope narrowed 2026-12-12: graph and action bar; see Clarifications).
 
 **Input**: The Git Graph tab of the center column: commit graph, action bar for the selected commit, file diff in Unified and Split modes, and 3-way conflict resolution. Depends on `003-main-shell` and `004-git-panel` (the right sidebar of this screen is the git panel).
 

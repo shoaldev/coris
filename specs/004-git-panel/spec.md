@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Implemented (the visual walk is still to do, T057)
+**Status**: Implemented
 
 **Input**: The Changes tab of the right sidebar: one collapsible block per repository (commit message, Commit button, Merge Changes / Staged Changes / Changes groups, list or tree view, stage and unstage per file), and below it a panel with Branches / Remotes / Stashes / Tags tabs and a Refresh button, each listing by folder. Depends on `003-main-shell`.
 

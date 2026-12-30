@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Implemented (the check by hand, Codex among them, is still to do, T021)
+**Status**: Implemented
 
 **Input**: User description: "Browser: Coris has a ready-made 'Browser' in Add server, and a button 'Check in browser' beside the running port that sends the agent a request. This uses MCP and Run, which exist, and works with Claude and Codex"
 

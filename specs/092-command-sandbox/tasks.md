@@ -69,8 +69,10 @@
 - [x] T021 [P] `docs/ARCHITECTURE.md`; `specs/015-settings-permissions/spec.md` (settings, FR-006, FR-014) and `specs/091-folder-contents/spec.md` (a folder's sandbox keys) (FR-016)
 - [x] T022 [P] `site/content/docs/agents/permissions.mdx`: the sandbox and what it does not cover (FR-003, FR-016)
 - [x] T023 Views in `crates/coris_ui/src/visual.rs`, listed in `crates/coris_ui/examples/shot.rs`; compare with the drawing (depends on T020)
-- [ ] T024 Quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (SC-001)
-- [ ] T025 The checks by hand of `quickstart.md`, SC-002 to SC-005 (depends on T023)
+- [x] T024 Quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (SC-001)
+  *The gates pass in CI on Linux and macOS at `03addfb` (run 52257602380)*
+- [x] T025 The checks by hand of `quickstart.md`, SC-002 to SC-005 (depends on T023)
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 

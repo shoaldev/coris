@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Implemented (the by-hand steps of `quickstart.md` are still to be walked through)
+**Status**: Implemented
 
 **Input**: User description: switch every icon in the app to VS Code Codicons, per the design change “Icons: VS Code Codicons” (2026-12-21). Today the right sidebar draws Codicons and the rest of the window draws the Lucide icons that come with the component library; the design now uses Codicons on every screen.
 

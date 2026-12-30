@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-12
 
-**Status**: Implemented (the side-by-side check with the real Claude Code and Codex adapters is still to be walked through); design `b0b3d17` built: User Stories 1b and 8 (FR-025 to FR-028), with the deviations noted under each; design `dae88b2` built: User Story 9; the clarifications of 2026-12-17 built: restored sessions read "Idle" (FR-005a) and User Story 10, the cache clock (the check of the cache after a resume with the real Claude Code adapter, T107, is still to be done)
+**Status**: Implemented; design `b0b3d17` built: User Stories 1b and 8 (FR-025 to FR-028), with the deviations noted under each; design `dae88b2` built: User Story 9; the clarifications of 2026-12-17 built: restored sessions read "Idle" (FR-005a) and User Story 10, the cache clock
 
 **Input**: Milestone M6 of `docs/ARCHITECTURE.md`: agents over ACP. Real agent sessions in the sessions sidebar and the Chat tab, replacing the sample data of `003-main-shell`: the agent registry (built-in Claude Code and Codex plus user-added agents in settings), starting an agent's ACP adapter as a subprocess on stdio, streaming the agent's messages, thoughts and tool calls into the chat, permission requests answered with Allow once / Allow always / Deny (never auto-approved, constitution III), proposed edits shown as diffs to accept or reject, several sessions running in parallel each bound to one project, a session optionally running in its own git worktree on a new branch, cancelling a turn, and the New session dialog's Part B (`006-new-session` User Story 3) wired to it. Done when Claude Code and Codex run side by side.
 

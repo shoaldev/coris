@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Implemented (the walk of `quickstart.md` with the real Claude Code adapter is still to do, T020)
+**Status**: Implemented
 
 **Input**: All cards of `SideChat.dc.html` (the side chat beside the session, how it opens, its rules) and the design changelog entry "Side chat" of 2026-12-13: a panel in the Chat tab where the user asks the agent about the session on a fork of it, so the session itself gains nothing and keeps running. Depends on `027-agent-sessions` (sessions, transcript, composer, permission cards, history) and `028-chat-details` (the selection menu, quotes, the turn footer).
 

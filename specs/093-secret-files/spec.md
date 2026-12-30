@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Implemented (the checks by hand, and Linux, are still to do, T014)
+**Status**: Implemented
 
 **Input**: User description: "Protect files that hold secrets, such as .env and private keys: always ask before an agent reads them"
 

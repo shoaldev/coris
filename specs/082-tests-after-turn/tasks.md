@@ -44,7 +44,8 @@
 - [x] T014 [P] Documents (FR-016): specs `077`, `066`, `docs/ARCHITECTURE.md`, the site's page on tests
 - [x] T015 The view `after-turn` in `visual.rs`, `examples/shot.rs`; each card compared with the design (depends on T012)
 - [x] T016 The gates (SC-001), and with `--features visual-test`
-- [ ] T017 By hand with a real agent: `quickstart.md` "By hand" (SC-002, SC-004, SC-006)
+- [x] T017 By hand with a real agent: `quickstart.md` "By hand" (SC-002, SC-004, SC-006)
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Implemented (the walk-through in the window with the real Claude Code and Codex, `quickstart.md` §3, is still to be done)
+**Status**: Implemented
 
 **Input**: User description: "Review the agent's plan: read it, comment on it, then approve it." Covers: the plan in the chat when an agent in its plan mode asks to start work, the ways to approve it, the plan in a tab with comments, asking for changes and the next plan, answered plans, and agents that send a plan without asking.
 

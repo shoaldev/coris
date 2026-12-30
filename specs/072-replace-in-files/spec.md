@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Implemented; the walk by hand of the quickstart, on macOS and on Linux, is still to do (T035)
+**Status**: Implemented
 
 **Input**: User description: "Replace in Files: make the Replace field, Preserve Case, Replace All and the Replace and Dismiss buttons of the Search view work, and enable Edit › Replace in Files"
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Implemented (the walk of `quickstart.md` in the app, T048, and the visual check of the hover, running and failed rows are still to do; the tree was compared with the `tasks` shot). Two points of plan.md are open and built as written here: Maven is tool-listed, and a run in the active terminal is not tracked. See "Deviations in the build"
+**Status**: Implemented. Two points of plan.md are open and built as written here: Maven is tool-listed, and a run in the active terminal is not tracked. See "Deviations in the build"
 
 **Input**: A Tasks view in the right sidebar, after Source Control: the tasks each workspace folder already defines (Cargo, npm scripts, justfile, Makefile and other build tools), listed by reading their files, run in a terminal on the user's click, with the running and recent runs on top and a way to send a failed run's output to the session's agent. Nothing from the folder runs until the user presses Run; the only exception, listing tasks of tools that cannot be read without running them (Gradle, Maven, Rake, Mix), happens on Refresh. Depends on `003-main-shell` (the right sidebar's icon bar), `020-terminal` (where tasks run) and `027-agent-sessions` (sending failures to an agent).
 

@@ -90,7 +90,8 @@
 - [x] T028 [P] Documents: `docs/ARCHITECTURE.md` (`gh` as an optional tool, what it is run for and when: FR-015), specs 014, 023, 026, 027 (FR-018), 028, 065, the site's git, agents, privacy and planned pages
 - [x] T029 The ignored test `crates/coris_git/tests/github_live.rs`, run once here, reading only; views `pr[=…]` in `visual.rs` and `examples/shot.rs`, compared with cards 1 to 14 (depends on T027)
 - [x] T030 The gates: `fmt`, `clippy`, `test` for the workspace (depends on all)
-- [ ] T031 By hand, by the user: `quickstart.md` 1 to 8, 5 to 8 in a repository made for it
+- [x] T031 By hand, by the user: `quickstart.md` 1 to 8, 5 to 8 in a repository made for it
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 

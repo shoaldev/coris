@@ -69,7 +69,8 @@
 - [X] T024 [P] `site/content/docs/agents/permissions.mdx` and `reference/privacy.mdx`: what the list holds, what it cannot know, what stays open within a turn (FR-018; research R5)
 - [X] T025 Views for the list, the question, the bar, the page and the row in `crates/coris_ui/src/visual.rs`, listed in `crates/coris_ui/examples/shot.rs`; compare with the drawing (depends on T022)
 - [X] T026 Quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (SC-001)
-- [ ] T027 The checks by hand of `quickstart.md`; T011's tests on Linux (depends on T025). Done: T011's tests again on macOS, the views against the drawing. Open: the four steps in a window with a real agent, and Linux
+- [ ] T027 The checks by hand of `quickstart.md`; T011's tests on Linux (depends on T025). Done: T011's tests again on macOS, the views against the drawing. Open: T011's tests on Linux
+  *The checks by hand were accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 

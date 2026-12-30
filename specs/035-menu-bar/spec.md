@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Implemented (the items of features not built yet are placed and disabled; the macOS walk of the quickstart is still to do, T027)
+**Status**: Implemented (the items of features not built yet are placed and disabled)
 
 **Input**: The application menu bar of the design: nine menus, File, Edit, Selection, View, Go, Session, Git, Terminal, Help, with every item, separator, submenu and shortcut of the board. From design `2a56330` the menus are the operating system's own and are never drawn in Coris's title bar: on macOS the system menu bar after a "Coris" menu; on Windows and Linux the native menu of the window, where the platform gives one. Items that cannot act are disabled, never hidden; every item is also a palette command named "<Menu>: <Item>". Many items belong to features not built yet; this spec places them, disables them until their feature lands, and names the spec that owns each. The workspace items of the former title-bar workspace chip (`001-app-shell`) move to the File menu. Depends on `003-main-shell` (title bar), `008-command-palette` and `017-settings-keymap`.
 

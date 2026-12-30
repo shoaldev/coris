@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Implemented (the check by hand with a real agent and the tests on Linux are still to do, T027)
+**Status**: Implemented (T011's tests with the real agents on Linux are still to do, T027)
 
 **Input**: User description: "Before the user trusts a repository, show what it brings: hooks, MCP servers, allow rules and skills; and ask again when they change"
 

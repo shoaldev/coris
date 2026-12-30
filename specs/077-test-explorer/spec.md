@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Implemented; the walk by hand of the quickstart in the running app, and a run on Linux, are still to do (T039)
+**Status**: Implemented
 
 **Input**: User description: "Test Explorer: list the tests of a folder, run one or many, show the result beside the code, and send failing tests to the agent"
 

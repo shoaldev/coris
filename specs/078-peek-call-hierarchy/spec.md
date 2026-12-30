@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Implemented; the walk by hand in the running app (T036) and a run on Linux are still to do
+**Status**: Implemented
 
 **Input**: User description: "Peek Definition and References without leaving the diff under review; Call Hierarchy, to know what an agent's change affects; and 'ask the agent to fix' in the Quick Fix menu"
 

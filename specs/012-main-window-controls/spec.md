@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11 · **Updated**: 2026-12-18 (brought up to date with the code and design `7c0beff`; only what is still unbuilt is left in scope); 2026-12-22 (the Terminal tab no longer opens the CLI by itself, user feedback)
 
-**Status**: Implemented (open: the real Claude Code and Codex walkthrough, T030; the visual comparison with the design, T032)
+**Status**: Implemented
 
 ## Clarifications
 

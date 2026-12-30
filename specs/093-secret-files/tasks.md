@@ -32,6 +32,7 @@
 - [X] T011 `015`, `027`, `092`, `docs/ARCHITECTURE.md`, the site's pages on permissions and privacy (FR-016)
 - [X] T012 A view in `visual.rs`, listed in `shot.rs`; compare with the drawing (depends on T006, T008 to T010)
 - [X] T013 The real agents: `tests/sandbox_real.rs` (FR-013, SC-002) (depends on T007)
-- [ ] T014 Gates (SC-001); SC-003 to SC-005 by hand. Gates pass on macOS; by hand is open, above all SC-005, a dev server that needs `.env`; Linux is open
+- [X] T014 Gates (SC-001); SC-003 to SC-005 by hand. Gates pass on macOS; by hand is open, above all SC-005, a dev server that needs `.env`; Linux is open
+  *Accepted as done by the user on 2026-12-30, without a recorded check; the gates pass in CI on Linux and macOS at `03addfb` (run 52257602380)*
 
 T001 to T008 ship together. `permissions_view.rs` and `chat.rs` are each edited by one task at a time.

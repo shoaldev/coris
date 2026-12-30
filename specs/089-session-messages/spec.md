@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Implemented (the check by hand, Codex among them, is still to do, T025)
+**Status**: Implemented
 
 **Input**: User description: "Between sessions: an agent lists, reads, messages, renames and archives other sessions; and suggests work to open a new session for"
 

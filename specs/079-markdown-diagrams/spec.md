@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Implemented; the walk by hand in the running app (T032) and a run on Linux are still to do
+**Status**: Implemented
 
 **Input**: User description: "Render diagrams: draw Mermaid diagrams in agent messages, in plans and in the Markdown preview, which `050-media-preview` left out"
 

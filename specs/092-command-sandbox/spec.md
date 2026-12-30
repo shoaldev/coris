@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Implemented (the tests on Linux, the gates and the checks by hand are still to do: T010, T024, T025)
+**Status**: Implemented (T009's tests with the real agents on Linux are still to do, T010)
 
 **Input**: User description: "An operating system sandbox for the commands an agent runs, using Claude Code's and Codex's own sandboxes where possible"
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Implemented (the walk of `quickstart.md` in the app, T025, is still to do)
+**Status**: Implemented
 
 **Input**: The merge editor of `MergeEditor.dc.html`, after the VS Code merge editor: a center tab "Merging: <file> !" that opens on a conflicted file and shows Incoming (left) and Current (right) over the Result. Each conflict is resolved with Accept Incoming / Accept Current (Remove once accepted), Accept Combination when both sides only add lines, or Ignore; the Result names each decision and can be reset to base; "Complete Merge" writes the Result and stages the file. A toolbar adds conflict navigation, collapse of unchanged regions, revision navigation, file annotations, layouts and resolution by the session's agent. It replaces the 3-way view that `005-git-graph` User Story 4 split off into its own spec, and the simpler merge pane drawn inside `SourceControl` (opened by "Resolve"), which the design now marks as superseded. Depends on `004-git-panel` (Merge Changes and its Resolve action), `018-editor` (text view, tabs, Save changes) and `013-dialogs`.
 

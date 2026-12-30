@@ -59,7 +59,8 @@ None. User Story 3 stands alone, and User Stories 1, 2 and 4 follow each other.
 - [X] T018 [P] Documents (FR-014): `docs/ARCHITECTURE.md`, `specs/065`, `051`, `027`, the site's pages on worktrees and MCP servers
 - [X] T019 Views in `crates/coris_ui/src/visual.rs` and `examples/shot.rs`; compare with cards 1 to 11 (depends on T017)
 - [X] T020 The gates of SC-001 (depends on all)
-- [ ] T021 By hand: `quickstart.md` 1 to 4, Codex among them (SC-004)
+- [X] T021 By hand: `quickstart.md` 1 to 4, Codex among them (SC-004)
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 

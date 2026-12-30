@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Implemented (the check by hand is still to do, T018)
+**Status**: Implemented
 
 **Input**: User description: "A decision log: which agent did what, and which rule allowed it, across all sessions"
 

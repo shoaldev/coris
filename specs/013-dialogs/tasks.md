@@ -82,6 +82,7 @@
 - [X] T034 [P] Update `docs/ARCHITECTURE.md`: the UI section says one dialog frame (`dialog.rs`), in-app messages through `toast.rs` and not the library's notification, banner places; system notifications (`014`) unchanged
 - [X] T035 [P] Spec updates of plan.md: `specs/013-dialogs/spec.md` (State of the code, Deviations: the destructive icon shape, any wording from T013); `specs/036-multi-window/spec.md` FR-007a; `specs/027-agent-sessions/spec.md` US3.6; `specs/014-settings-general/spec.md` (in-app messages are the `013` toast)
 - [X] T036 Run quickstart.md: the automated block, the screenshots, and the manual walk steps 1 to 10; then `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (SC-001) — **Manual walk not run**: steps 1 to 10 need a person at the window; the automated block, the screenshots and the gates were run
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 
 ## Dependencies
 
