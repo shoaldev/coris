@@ -20,7 +20,8 @@
 - [x] T007 The mode of Codex in `crates/coris_agent/src/driver.rs`: `workspace-write` once the session is open, before its first message (research R7; FR-004, FR-006). Tests with the fake agent (depends on T004, T005, T006)
 - [x] T008 `missing`, `own_settings` and `codex_rules` in `crates/coris_agent/src/sandbox.rs` (research R3, R4, R8; US5.1, FR-004). Tests: a made-up `PATH` with neither program, one, and a `bwrap` that fails; settings that do not read (depends on T001)
 - [x] T009 New `crates/coris_agent/tests/sandbox_real.rs`, ignored: the two tables at the top of `research.md`, with a fake secret (FR-013). Run on macOS here; Linux in T010 (depends on T007)
-- [ ] T010 T009's tests on Linux, and the open points of research R8; write what they show into `research.md` (depends on T009)
+- [x] T010 T009's tests on Linux, and the open points of research R8; write what they show into `research.md` (depends on T009)
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 - [x] T011 `AgentSessions` in `crates/coris_ui/src/agent_sessions.rs` and `agent_sessions/review.rs`: the wish in `Opened` and `told`, opened again when it differs, off and on for a session, waiting while `Missing`, `check_sandboxes` (US1.1, US3.3, US5.1; research R7, R8). Tests with the fake agent: a change during a turn; opened again once; off for one session only; nothing sent while missing (depends on T007, T008)
 
 **Checkpoint**: the limit holds, proved without any new screen. The switch works from the settings file.

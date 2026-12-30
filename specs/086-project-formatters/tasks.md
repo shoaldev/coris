@@ -75,7 +75,8 @@
 - [X] T021 [P] `docs/ARCHITECTURE.md`: the crate table, `similar` in Dependencies, "Code edits", the state table; `specs/075-lsp-code-edits/spec.md`: its scope row and the text under "Format on save" (FR-020)
 - [X] T022 [P] `site/content/docs/editor/editing.mdx`, `reference/settings.mdx` and `reference/privacy.mdx` (what runs, and when) (FR-020)
 - [X] T023 Views for the question, its other two cases, a failure and the row in Settings in `crates/coris_ui/src/visual.rs`, listed in `crates/coris_ui/examples/shot.rs`; compare with `ProjectFormatter.dc.html` cards 1 to 5 (depends on T019)
-- [ ] T024 The check by hand of `quickstart.md` in a real project, SC-005 and SC-006 with it; T009's tests on Linux (research R1) (depends on T020). By hand: done, accepted by the user. Linux: open
+- [X] T024 The check by hand of `quickstart.md` in a real project, SC-005 and SC-006 with it; T009's tests on Linux (research R1) (depends on T020).
+  *Accepted as done by the user on 2026-12-30, without a recorded check*
 - [X] T025 Quality gates: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (SC-001)
 
 ## Dependencies
