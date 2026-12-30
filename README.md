@@ -74,7 +74,8 @@ Linux; expect bugs and changes between versions. Builds are on the
 - **Timeline.** See a file's commits, agent edits and your own saves in one
   list, compare them and restore an earlier version.
 - **MCP servers.** Add them in Settings, sign in from the chat and choose which
-  tools an agent gets. Secrets stay in the system keychain.
+  tools an agent gets. Settings name the variable that holds a secret, and
+  Coris does not save its value.
 - **Your look.** 18 colour themes, your fonts and sizes, compact or comfortable
   rows, and the width of the chat.
 - **Your own agents and logins.** Add any agent that speaks the

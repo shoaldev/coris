@@ -1,0 +1,31 @@
+---
+title: Tests
+description: Run a test from its line, see the result there and hand failures to the agent.
+---
+
+Coris finds the tests of `cargo test`, Vitest (3 or newer) and Jest (27 or newer) by reading your files. Nothing runs
+until you ask, and the first run in a folder that is not trusted asks first.
+
+## In the code
+
+A mark beside each test and each group shows its last result. Click it to run just that one, or run **Run Test at
+Cursor** from the command palette. Right-click it for the output and the command.
+
+When a test fails, its message stands at the end of the line that failed. Rest the mouse there to read all of it.
+
+After a file of the package changes, the results are marked as out of date.
+
+## The Tests view
+
+Open **Tests** in the right sidebar for all tests by folder, package and file. You can run any row, run everything or
+only what failed, and filter the list. Click a failed test to go to the line that failed.
+
+Tests run with the project's own tool in a terminal tab, and are listed under [Tasks](/docs/editor/tasks) as well. If
+Vitest or Jest is not installed, Coris downloads nothing and offers the folder's install task.
+
+## Hand failures to the agent
+
+**Send to agent** on a failed test, or **Send failures** beside the counts, puts the messages and the command in the
+session's message box. Nothing is sent until you press Enter.
+
+Coris can also run the tests [after each turn of the agent](/docs/agents/review#tests-after-each-turn).

@@ -251,6 +251,7 @@ export function AppWindow() {
           <Icon name="search" />
           <Icon name="source-control" />
           <Icon name="run-all" />
+          <Icon name="beaker" />
           <Icon name="history" />
         </div>
       </div>

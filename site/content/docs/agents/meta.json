@@ -1,1 +1,1 @@
-{ "pages": ["chat", "permissions", "parallel", "review", "checkpoints", "worktrees", "mcp", "custom"] }
+{ "pages": ["chat", "permissions", "plans", "parallel", "review", "checkpoints", "background-tasks", "worktrees", "mcp", "custom"] }

@@ -27,10 +27,11 @@ and keys marked "user" below are ignored anywhere else.
 | `editor.auto_save` | `"off"` | `"off"`, `"after_delay"`, `"on_focus_change"` |
 | `editor.format_on_save` | `false` | By the language server, if no project formatter is on |
 | `editor.word_wrap` | `false` | |
+| `editor.render_whitespace` | `false` | |
 | `editor.markdown_preview` | `true` | |
 | `editor.confirm_close_unsaved` | `true` | |
-| `editor.font_size` | `13` | 8 to 32 |
-| `chat.font_size` | `14` | 8 to 32 |
+| `editor.font_size` | The code size | 8 to 32 |
+| `chat.font_size` | The interface size + 1 | 8 to 32 |
 | `files.hide_ignored` | `false` | |
 | `search.use_ignore_files` | `true` | |
 | `sessions.default_agent` | `"claude-code"` | An agent's id |
@@ -42,6 +43,7 @@ and keys marked "user" below are ignored anywhere else.
 | `git.graph.show_stashes` | `true` | |
 | `git.graph.show_tags` | `true` | |
 | `git.graph.first_parent_only` | `false` | |
+| `git.graph.include_reflog_commits` | `false` | |
 
 **Project formatter** in General is not a setting: your answer is kept in Coris's data folder, so a repository
 cannot turn a formatter on.
@@ -54,7 +56,8 @@ cannot turn a formatter on.
 | `startup.restore_sessions` | `true` | |
 | `startup.confirm_quit` | `true` | |
 | `terminal.shell` | Your shell | A program |
-| `terminal.font_size` | `13` | 8 to 32 |
+| `terminal.font_size` | The code size | 8 to 32 |
+| `terminal.tabs_location` | `"top"` | `"top"`, `"bottom"`, `"left"`, `"right"` |
 | `notifications.needs_you` | `"background"` | `"always"`, `"background"`, `"never"` |
 | `notifications.finished` | `"background"` | Same |
 | `notifications.failed` | `"background"` | Same |
@@ -66,6 +69,24 @@ cannot turn a formatter on.
 | `chat.installed_claude_code` | `false` | |
 | `updates.channel` | `"stable"` | `"stable"`, `"preview"` |
 | `updates.auto_check` | `true` | |
+| `lsp.auto_download` | `true` | `false` never offers to install a server |
+
+### Appearance
+
+Also user only. The page [Appearance](/docs/reference/appearance) says what they do.
+
+| Key | Default | Values |
+| --- | --- | --- |
+| `appearance.theme` | `"One Dark Pro Mix"` | A theme's name, as the picker shows it |
+| `appearance.vivid`, `.bold`, `.italic` | `true` | |
+| `appearance.interface_font` | Inter | A font family |
+| `appearance.interface_font_size` | `13` | 11 to 18 |
+| `appearance.code_font` | JetBrains Mono | A font family |
+| `appearance.code_font_size` | `13` | 11 to 18 |
+| `appearance.ligatures` | `true` | |
+| `appearance.density` | `"comfortable"` | `"comfortable"`, `"compact"` |
+| `appearance.chat_width` | `960` | `640`, `760`, `960`, `"full"` |
+| `appearance.reduce_motion` | `"system"` | `"system"`, `"on"`, `"off"` |
 
 `agents`, `mcp`, `lsp` and `permissions` are described on their own pages:
 [Agents](/docs/agents/custom), [MCP servers](/docs/agents/mcp),

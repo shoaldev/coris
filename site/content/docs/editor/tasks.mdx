@@ -6,6 +6,7 @@ description: Run what your project already defines, and hand failures to the age
 Open **Tasks** in the right sidebar. Coris reads the tasks from the files of each folder, without running
 anything:
 
+- `.vscode/tasks.json`
 - `Cargo.toml` and Cargo aliases
 - `package.json` scripts, `deno.json`, `composer.json`, `pyproject.toml`
 - `justfile`, `Makefile`, `Taskfile.yml`
@@ -18,6 +19,18 @@ Gradle, Maven, Rake and Mix can only list their tasks by running, so those appea
 
 A task runs in a terminal tab. Running and recent tasks stay at the top, with their time and exit code. The
 first run in a folder that is not trusted asks. `terraform apply` always asks.
+
+### Tasks from VS Code
+
+For `.vscode/tasks.json`, Coris fills in the variables, asks for inputs, and runs the tasks a task depends on first. A
+task of a type that comes from a VS Code extension is listed but cannot run. No task starts when you open the folder,
+also when the file asks for it.
+
+## Problems
+
+Coris reads errors in the output of Rust, TypeScript, ESLint, GCC, Clang and Go, or by the matcher that `tasks.json`
+names. They show in **View → Problems** and in the code, also with [language servers](/docs/editor/language-servers)
+off. They go when the task runs again or when you press **Clear Task Problems**.
 
 ## Send a failure to the agent
 

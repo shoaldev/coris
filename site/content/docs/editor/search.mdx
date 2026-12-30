@@ -1,6 +1,6 @@
 ---
-title: Search and quick open
-description: Find text in every folder, and jump to anything by name.
+title: Search, replace and quick open
+description: Find and replace text in every folder, and jump to anything by name.
 ---
 
 ## Search
@@ -10,6 +10,24 @@ case, match whole words or use a regular expression, include or exclude files, a
 one folder. Ignored files are skipped unless you turn off **Use ignore files in search** in Settings.
 
 <kbd>F4</kbd> and <kbd>Shift F4</kbd> go through the matches.
+
+## Replace
+
+Press <kbd>Ctrl Shift H</kbd> (<kbd>⌘⇧H</kbd>). The list shows each match with the old text struck out and the new
+text after it, before anything is written.
+
+- **Replace All** asks first, with the number of matches and files. You can also replace one match, a file or a folder.
+- **Dismiss** takes a match out of the list, so it is not replaced.
+- With regular expressions, `$1` stands for the first group. **Preserve Case** follows the case of each match.
+- A file with unsaved edits is changed in its tab only and stays unsaved.
+- **Undo** in the message, or **Search: Undo Last Change in Files**, puts every file back, except those that changed
+  since.
+
+## Use the results
+
+- **Send to agent** puts the results in the session's message box, up to 16 KB. Right-click a folder, a file or a match
+  to send only that. Nothing is sent until you press Enter.
+- **Open in editor** keeps them in a tab with a search of its own, where you can also show the lines around each match.
 
 ## Quick open
 

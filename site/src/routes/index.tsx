@@ -76,7 +76,8 @@ function Home() {
             </p>
             <p>
               Not sure which agent will do better? Give up to four the same task, compare the
-              results, and keep one.
+              results, and keep one. Or let an agent propose how to split a task: once you agree, each
+              part gets its own session.
             </p>
           </Step>
           <Step
@@ -86,7 +87,7 @@ function Home() {
             more={<Doc to="agents/review">Reviewing changes</Doc>}
           >
             <p>
-              Keep or reject the agent's work by hunk, by file or by turn. Comment on lines and send
+              Comment on the agent's plan before it starts. Then keep or reject its work by hunk, by file or by turn. Comment on lines and send
               all your comments back as one message.
             </p>
             <p>
@@ -104,7 +105,10 @@ function Home() {
               Stage by hunk, commit, and resolve conflicts in a three-way merge editor. Rebase
               interactively from a graph of every commit, yours and the agents'.
             </p>
-            <p>An agent can draft the commit message or the pull request. You decide what is sent.</p>
+            <p>
+              An agent can draft the commit message or the pull request. On GitHub, see its checks and
+              reviews beside the session, and hand a failed check back to the agent.
+            </p>
           </Step>
         </section>
 
@@ -120,6 +124,10 @@ function Home() {
                 A repository cannot mark itself as trusted or loosen your rules. Agents sign in with
                 their own command-line tools, and Coris stores no API keys for them.
               </p>
+              <p>
+                With Claude Code and Codex, a sandbox can limit what commands write and which
+                addresses they reach. A log shows what was allowed, and why.
+              </p>
               <p className="more">
                 <Doc to="agents/permissions">Permissions and trust</Doc>
               </p>
@@ -132,7 +140,7 @@ function Home() {
           <h2>The rest of your work is here too</h2>
           <ul>
             {tools.map((t) => (
-              <li key={t.to}>
+              <li key={t.name}>
                 <Doc to={t.to}>{t.name}</Doc>
                 <p>{t.text}</p>
               </li>
@@ -186,17 +194,17 @@ const tools = [
   {
     to: 'editor/editing',
     name: 'Editor',
-    text: 'Tabs, splits, blame, and previews of images and Markdown.',
+    text: 'Tabs, splits, several cursors, and previews of images, Markdown and Mermaid diagrams.',
   },
   {
     to: 'editor/language-servers',
     name: 'Language servers',
-    text: 'Errors, hover, completion and definitions, off until you turn them on for a folder.',
+    text: 'Errors, completion, quick fixes, rename and callers, off until you turn them on for a folder.',
   },
   {
     to: 'editor/search',
-    name: 'Search and quick open',
-    text: 'Text across every folder. Files, sessions, symbols and commands from one field.',
+    name: 'Search and replace',
+    text: 'Across every folder, with a preview and undo. Files, sessions and commands from one field.',
   },
   {
     to: 'editor/terminal',
@@ -207,6 +215,11 @@ const tools = [
     to: 'editor/tasks',
     name: 'Tasks',
     text: 'Cargo, npm scripts, justfile, Makefile and more. Send a failed run to the agent.',
+  },
+  {
+    to: 'editor/tests',
+    name: 'Tests',
+    text: 'Run one from its line and see the result there. Cargo, Vitest and Jest.',
   },
   {
     to: 'editor/timeline',
@@ -227,6 +240,16 @@ const tools = [
     to: 'agents/custom',
     name: 'Your own agents',
     text: 'Add any agent that speaks the Agent Client Protocol.',
+  },
+  {
+    to: 'agents/worktrees',
+    name: 'Browser check',
+    text: 'Have the agent open your running app, try what it changed and show you pictures.',
+  },
+  {
+    to: 'reference/appearance',
+    name: 'Your look',
+    text: '18 dark themes, your own fonts and sizes, and compact or comfortable rows.',
   },
 ];
 
@@ -383,6 +406,7 @@ function GraphFigure() {
 // The values a new user has (`PermissionValues::default`).
 const actions: [string, 'Allow' | 'Ask' | 'Deny'][] = [
   ['Read files in the workspace', 'Allow'],
+  ['Read secret files, such as .env', 'Ask'],
   ['Edit files in the workspace', 'Ask'],
   ['Run terminal commands', 'Ask'],
   ['Use the network', 'Ask'],

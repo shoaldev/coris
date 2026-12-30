@@ -1,6 +1,7 @@
 // Codicons (CC BY 4.0, © Microsoft), the files the app itself draws.
 import add from '../../../assets/icons/codicons/add.svg?raw';
 import arrowUp from '../../../assets/icons/codicons/arrow-up.svg?raw';
+import beaker from '../../../assets/icons/codicons/beaker.svg?raw';
 import check from '../../../assets/icons/codicons/check.svg?raw';
 import comment from '../../../assets/icons/codicons/comment.svg?raw';
 import copy from '../../../assets/icons/codicons/copy.svg?raw';
@@ -15,6 +16,7 @@ import sourceControl from '../../../assets/icons/codicons/source-control.svg?raw
 const icons = {
   add,
   'arrow-up': arrowUp,
+  beaker,
   check,
   comment,
   copy,
