@@ -4,11 +4,40 @@ import { AppWindow } from '@/components/app-window';
 import { Icon } from '@/components/icon';
 import { InstallCommand } from '@/components/install-command';
 import { Lockup } from '@/components/logo';
-import { appName, repoUrl } from '@/lib/shared';
+import { pageHead } from '@/lib/seo';
+import { appName, repoUrl, siteUrl } from '@/lib/shared';
 import landingCss from '@/styles/landing.css?url';
 
+const title = 'Coris: agent development environment (ADE) for Claude Code and Codex';
+const description =
+  'Run coding agents in parallel, review what they changed and merge it. A free, open source desktop app for macOS and Linux, built in Rust.';
+
+// What search engines read about the app (schema.org).
+const software = {
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: appName,
+  alternateName: 'Coris ADE',
+  description,
+  url: `${siteUrl}/`,
+  image: `${siteUrl}/og.png`,
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'macOS, Linux',
+  license: `${repoUrl}/blob/main/LICENSE`,
+  downloadUrl: `${repoUrl}/releases`,
+  sameAs: repoUrl,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+};
+
 export const Route = createFileRoute('/')({
-  head: () => ({ links: [{ rel: 'stylesheet', href: landingCss }] }),
+  head: () => {
+    const { meta, links } = pageHead({ title, description, path: '/' });
+    return {
+      meta,
+      links: [...links, { rel: 'stylesheet', href: landingCss }],
+      scripts: [{ type: 'application/ld+json', children: JSON.stringify(software) }],
+    };
+  },
   component: Home,
 });
 
@@ -43,8 +72,9 @@ function Home() {
           </h1>
           <div className="hero-side">
             <p>
-              Coris is a native desktop app for working with coding agents such as Claude Code and
-              Codex. Each one gets its own branch, asks before it acts, and hands you a diff.
+              Coris is an agent development environment (ADE): a native desktop app for coding agents
+              such as Claude Code and Codex. Each one gets its own branch, asks before it acts, and
+              hands you a diff.
             </p>
             <InstallCommand />
             <p className="fine">

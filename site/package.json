@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && cp ../assets/site/install.sh dist/client/install.sh",
+    "build": "vite build && node sitemap.mjs && cp ../assets/site/install.sh dist/client/install.sh",
     "preview": "vite preview",
     "types:check": "tsc --noEmit"
   },

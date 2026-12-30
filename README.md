@@ -7,6 +7,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License: Apache-2.0"></a>
 </p>
 
+<p align="center">
+  <a href="https://shoaldev.github.io/coris/">Website</a> ·
+  <a href="https://shoaldev.github.io/coris/docs/">Docs</a> ·
+  <a href="https://github.com/shoaldev/coris/releases">Releases</a>
+</p>
+
 Coris is an agent development environment (ADE): a Rust-native desktop app for
 running and supervising AI coding agents (Claude Code, Codex and others), with
 a file explorer, code editor, source control and commit graph alongside.

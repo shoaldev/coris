@@ -10,6 +10,7 @@ import {
 import { staticFunctionMiddleware } from '@tanstack/start-static-server-functions';
 import { Suspense, use } from 'react';
 import { useMDXComponents } from '@/components/mdx';
+import { pageHead } from '@/lib/seo';
 
 export const Route = createFileRoute('/docs/$')({
   component: Page,
@@ -19,14 +20,14 @@ export const Route = createFileRoute('/docs/$')({
     await docsClient.getPage(data.path)?.preload();
     return data;
   },
-  head: ({ loaderData }) => ({
-    meta: loaderData
-      ? [
-          { title: `${loaderData.title} · Coris docs` },
-          { name: 'description', content: loaderData.description },
-        ]
-      : [],
-  }),
+  head: ({ loaderData }) =>
+    loaderData
+      ? pageHead({
+          title: `${loaderData.title} · Coris docs`,
+          description: loaderData.description,
+          path: loaderData.url,
+        })
+      : {},
 });
 
 const loader = createServerFn({
@@ -40,6 +41,7 @@ const loader = createServerFn({
 
     return {
       path: page.path,
+      url: page.url,
       title: page.data.title,
       description: page.data.description,
     };
